@@ -123,14 +123,14 @@ Tareas:
 
 Tareas:
 
-- [ ] Definir entidades: Restaurant, Product, Driver, Order y OrderEvent.
-- [ ] Definir los campos y relaciones mínimos de cada entidad.
-- [ ] Mantener los productos de un pedido como snapshot del nombre y precio al momento de la compra.
-- [ ] Definir la máquina de estados y sus transiciones permitidas.
-- [ ] Definir la regla de asignación de conductor y entrega.
-- [ ] Definir qué eventos se registran en cada operación válida.
-- [ ] Definir formato de importes y fechas.
-- [ ] Crear pruebas unitarias para transiciones, totales y eventos.
+- [x] Definir entidades: Restaurant, Product, Driver, Order y OrderEvent.
+- [x] Definir los campos y relaciones mínimos de cada entidad.
+- [x] Mantener los productos de un pedido como snapshot del nombre y precio al momento de la compra.
+- [x] Definir la máquina de estados y sus transiciones permitidas.
+- [x] Definir la regla de asignación de conductor y entrega.
+- [x] Definir qué eventos se registran en cada operación válida.
+- [x] Definir formato de importes y fechas.
+- [x] Crear pruebas unitarias para transiciones, totales y eventos.
 
 **Criterio de aceptación:** las reglas de dominio están documentadas y cubiertas por pruebas independientes de los componentes React.
 
@@ -337,10 +337,10 @@ No avances automáticamente a la siguiente fase si la fase actual tiene fallos i
 
 - [x] Fase 0 — Auditoría del proyecto Lovable.
 - [x] Fase 1 — Estabilizar frontend y flujo mock.
-- [ ] Fase 2 — Definir y probar dominio MERN.
+- [x] Fase 2 — Definir y probar dominio MERN.
 - [ ] Fase 3 — Backend Express y MongoDB.
 - [ ] Fase 4 — API REST y reglas de negocio.
 - [ ] Fase 5 — Integración React con API.
 - [ ] Fase 6 — Verificación integral y demo.
 
-**Estado real:** Fases 0 y 1 completadas sobre el modo mock. El frontend (Puerto 8080, SSR con TanStack Start) y el backend (Puerto 8000, Express 5 + Mongoose) arrancan; el backend aún solo expone `GET /`. La carga de datos desde la API y los estados de carga/error de red corresponden a la Fase 5. Este documento sigue siendo una hoja de ruta; no implica que las fases 2–6 estén implementadas.
+**Estado real:** Fases 0, 1 y 2 completadas. El frontend (Puerto 8080, SSR con TanStack Start) sigue en modo mock y el backend (Puerto 8000, Express 5 + Mongoose) aún solo expone `GET /`. El dominio puro está implementado en `back-end/domain/` con 91 pruebas de `node --test` (`npm test`), sin modelos ni endpoints que lo consuman todavía. La carga de datos desde la API y los estados de carga/error de red corresponden a la Fase 5. Este documento sigue siendo una hoja de ruta; no implica que las fases 3–6 estén implementadas.
