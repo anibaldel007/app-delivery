@@ -140,15 +140,15 @@ Tareas:
 
 Tareas:
 
-- [ ] Crear o completar el servidor Express sin alterar innecesariamente el frontend.
-- [ ] Configurar conexión MongoDB mediante variables de entorno.
-- [ ] Crear `.env.example` con nombres de variables, sin valores secretos.
-- [ ] Añadir middleware de errores y manejo de rutas inexistentes.
-- [ ] Crear modelos Mongoose para Restaurant, Product, Driver, Order y OrderEvent.
-- [ ] Añadir validaciones e índices necesarios.
-- [ ] Implementar seed idempotente para la demo.
-- [ ] Crear endpoint de health check.
-- [ ] Documentar comandos reales de desarrollo y seed según los scripts implementados.
+- [x] Crear o completar el servidor Express sin alterar innecesariamente el frontend.
+- [x] Configurar conexión MongoDB mediante variables de entorno.
+- [x] Crear `.env.example` con nombres de variables, sin valores secretos.
+- [x] Añadir middleware de errores y manejo de rutas inexistentes.
+- [x] Crear modelos Mongoose para Restaurant, Product, Driver, Order y OrderEvent.
+- [x] Añadir validaciones e índices necesarios.
+- [x] Implementar seed idempotente para la demo.
+- [x] Crear endpoint de health check.
+- [x] Documentar comandos reales de desarrollo y seed según los scripts implementados.
 
 **Criterio de aceptación:** el servidor arranca, se conecta a MongoDB y el seed se puede ejecutar varias veces sin duplicar los datos demo.
 
@@ -338,9 +338,9 @@ No avances automáticamente a la siguiente fase si la fase actual tiene fallos i
 - [x] Fase 0 — Auditoría del proyecto Lovable.
 - [x] Fase 1 — Estabilizar frontend y flujo mock.
 - [x] Fase 2 — Definir y probar dominio MERN.
-- [ ] Fase 3 — Backend Express y MongoDB.
+- [x] Fase 3 — Backend Express y MongoDB.
 - [ ] Fase 4 — API REST y reglas de negocio.
 - [ ] Fase 5 — Integración React con API.
 - [ ] Fase 6 — Verificación integral y demo.
 
-**Estado real:** Fases 0, 1 y 2 completadas. El frontend (Puerto 8080, SSR con TanStack Start) sigue en modo mock y el backend (Puerto 8000, Express 5 + Mongoose) aún solo expone `GET /`. El dominio puro está implementado en `back-end/domain/` con 91 pruebas de `node --test` (`npm test`), sin modelos ni endpoints que lo consuman todavía. La carga de datos desde la API y los estados de carga/error de red corresponden a la Fase 5. Este documento sigue siendo una hoja de ruta; no implica que las fases 3–6 estén implementadas.
+**Estado real:** Fases 0, 1, 2 y 3 completadas. El frontend (Puerto 8080, SSR con TanStack Start) sigue en modo mock. El backend (Puerto 8000, Express 5 + Mongoose) ya tiene los cinco modelos Mongoose, seed idempotente (1 restaurante, 12 productos, 1 driver, 4 pedidos y 4 eventos), `npm run seed`, `GET /api/health` y manejo de rutas 404; aún no expone endpoints de negocio. El dominio puro está implementado en `back-end/domain/` y `npm test` cubre dominio, modelos y seed con 121 pruebas de `node --test`, sin MongoDB. La carga de datos desde la API y los estados de carga/error de red corresponden a la Fase 5. Este documento sigue siendo una hoja de ruta; no implica que las fases 4–6 estén implementadas.

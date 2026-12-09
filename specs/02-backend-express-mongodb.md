@@ -1,6 +1,6 @@
 # SPEC 02 — Backend Express, modelos Mongoose y seed idempotente
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01 (dominio MERN)
 > **Fecha:** 2026-12-09
 > **Objetivo:** Convertir el esqueleto de `back-end/` en una API mínima con modelos Mongoose para las cinco entidades del dominio, conexión por variables de entorno, seed idempotente, health check y manejo de 404, sin tocar el frontend ni implementar endpoints de negocio.

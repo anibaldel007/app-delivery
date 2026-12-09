@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "nodemon app.js",
     "start": "node app.js",
-    "test": "node --test domain/__tests__/constants.test.js domain/__tests__/format.test.js domain/__tests__/totals.test.js domain/__tests__/events.test.js domain/__tests__/transitions.test.js domain/__tests__/orders.test.js domain/__tests__/flow.test.js"
+    "seed": "node seed/index.js",
+    "test": "node --test domain/__tests__/constants.test.js domain/__tests__/format.test.js domain/__tests__/totals.test.js domain/__tests__/events.test.js domain/__tests__/transitions.test.js domain/__tests__/orders.test.js domain/__tests__/flow.test.js models/__tests__/models.test.js seed/__tests__/seed-data.test.js"
   },
   "keywords": [],
   "author": "Anibal",
