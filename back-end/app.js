@@ -1,6 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const globalErrorHandler = require("./middlewares/globalErrorHandler");
+const notFound = require('./middlewares/notFound');
+const healthRouter = require('./routes/health');
 const connectDB = require('./config/database');
 const config = require('./config/config');
 const cors = require("cors");
@@ -18,11 +20,18 @@ app.use(cors({
     credentials: true,
     origin: config.clientOrigin.split(",").map((origin) => origin.trim())
 }))
+app.use(express.json());
 
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({ message: 'Hello, World POS server!' });
 });
+
+// Health check
+app.use('/api/health', healthRouter);
+
+// Rutas inexistentes → globalErrorHandler
+app.use(notFound);
 
 // Global Error Handler
 app.use(globalErrorHandler);
