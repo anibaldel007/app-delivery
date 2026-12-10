@@ -1,6 +1,6 @@
 # SPEC 03 — API REST y reglas de negocio del pedido
 
-> **Estado:** Aprroeved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01 (dominio MERN), SPEC 02 (backend Express, modelos y seed)
 > **Fecha:** 2026-12-10
 > **Objetivo:** Exponer la API REST de catálogo, pedidos, transiciones, despacho, cobro y auditoría sobre los modelos de SPEC 02, validando payloads, aplicando la máquina de estados en el servidor y registrando un evento con `traceId` por operación.
@@ -282,37 +282,37 @@ Cada paso deja `npm start` ejecutable y es commiteable por separado.
 
 ## Criterios de aceptación
 
-- [ ] `cd back-end && npm start` arranca sin cambios en `/` ni en `GET /api/health`.
-- [ ] `GET /api/restaurants`, `/api/products` y `/api/drivers` responden 200 con 1, 12 y 1 documentos del seed, con `id` en lugar de `_id`.
-- [ ] `GET /api/orders` responde 200 con los 4 pedidos del seed, `createdAt`/`updatedAt` ISO, importes en centavos y sin `_id`.
-- [ ] `GET /api/orders?status=ready` devuelve solo `DOS-1043`; `?status=inventado` responde 400 `INVALID_PAYLOAD`; `?limit=0` y `?limit=201` responden 400.
-- [ ] `GET /api/events` responde 200 ordenado por `timestamp` descendente; `?orderId=DOS-1041` devuelve un solo evento; `?traceId=` inexistente devuelve `[]`.
-- [ ] `POST /api/orders` con `p2 × 2` + `p5 × 1` responde 201, `code: "DOS-1045"`, `status: "created"`, `posStatus: "draft"`, `totalCents: 32500`, y devuelve `Location`.
-- [ ] El evento de creación tiene `type: "created"`, `from: null`, `to: "created"`, `module: "customer"` y el mismo `traceId` que la cabecera `X-Trace-Id`.
-- [ ] Tres `POST` consecutivos generan `DOS-1045`, `DOS-1046` y `DOS-1047` sin duplicados.
-- [ ] `POST /api/orders` con `status`, `posStatus`, `code` o `items` en el body responde 400 `INVALID_PAYLOAD`.
-- [ ] `POST /api/orders` con producto inexistente responde 400 `PRODUCT_NOT_FOUND` y no crea pedido ni evento.
-- [ ] `POST /api/orders` con producto `available: false` o `quantity: 0` responde 409 `PRODUCT_UNAVAILABLE` o 400 `INVALID_QUANTITY`, respectivamente.
-- [ ] `POST /api/orders` con `restaurantId` inexistente responde 404 `RESTAURANT_NOT_FOUND`.
-- [ ] `PATCH /api/orders/DOS-1041/transition` con `{ "to": "confirmed", "module": "pos" }` responde 200, deja `status: "confirmed"` y crea un evento `status_changed` con `from: "created"`, `to: "confirmed"` y `driverId: null`.
-- [ ] `PATCH /api/orders/DOS-1041/transition` con `{ "to": "delivered", "module": "driver", "driverId": "driver_01" }` responde 409 `INVALID_TRANSITION`, no muta el pedido y no crea evento.
-- [ ] La misma transición `created → confirmed` con `module: "driver"` responde 403 `MODULE_NOT_ALLOWED`.
-- [ ] `PATCH /api/orders/DOS-9999/transition` responde 404 `ORDER_NOT_FOUND`.
-- [ ] `PATCH /api/orders/DOS-1041/transition` con `{ "to": "out_for_delivery", "driverId": "driver_01" }` responde 409 `DISPATCH_REQUIRED`.
-- [ ] `PATCH /api/orders/DOS-1043/dispatch` con `{ "driverId": "driver_01" }` responde 200, deja `status: "out_for_delivery"` y `driverId: "driver_01"`, y crea un único evento.
-- [ ] Repetir `dispatch` sobre `DOS-1043` responde 409 y no crea un segundo evento.
-- [ ] `dispatch` con `driverId: "driver_99"` responde 404 `DRIVER_NOT_FOUND`; con un driver `active: false` responde 409 `DRIVER_INACTIVE`.
-- [ ] `PATCH /api/orders/DOS-1044/transition` con `{ "to": "delivered", "module": "driver", "driverId": "driver_02" }` responde 409 `DRIVER_MISMATCH` y no muta el pedido.
-- [ ] `PATCH /api/orders/DOS-1044/transition` con `{ "to": "delivered", "module": "driver", "driverId": "driver_01" }` responde 200 y deja `status: "delivered"`.
-- [ ] `PATCH /api/orders/DOS-1044/payment` sobre un pedido recién entregado responde 409 `PAYMENT_NOT_ALLOWED`; tras marcarlo `delivered` desde un seed limpio, responde 200 y deja `posStatus: "paid"` con un evento `payment_closed`.
-- [ ] Un segundo `payment` sobre el mismo pedido responde 409 `PAYMENT_NOT_ALLOWED`.
-- [ ] Cancelar un pedido `created` con `module: "customer"` deja `status: "cancelled"` y `posStatus: "cancel"`; cancelar un pedido `paid` no cambia `posStatus`.
-- [ ] Toda respuesta de error contiene `status`, `code`, `message` y `traceId`; `errorStack` solo aparece en desarrollo.
-- [ ] Si se fuerza un fallo de `events.create` en las pruebas, el pedido vuelve a su estado anterior y la respuesta es 500 `AUDIT_WRITE_FAILED`.
-- [ ] Toda respuesta incluye la cabecera `X-Trace-Id`.
-- [ ] `npm test` pasa sin MongoDB, sin red y sin variables de entorno, incluyendo los archivos nuevos y sin regresiones en las 121 pruebas actuales.
-- [ ] El diff de la fase solo toca `back-end/`, `specs/` e `IMPLEMENTATION_PLAN.md`; ningún archivo de `front-end/`, `domain/` o el seed cambia.
-- [ ] No se añaden dependencias npm ni scripts nuevos salvo ampliar el array de `npm test`.
+- [x] `cd back-end && npm start` arranca sin cambios en `/` ni en `GET /api/health`.
+- [x] `GET /api/restaurants`, `/api/products` y `/api/drivers` responden 200 con 1, 12 y 1 documentos del seed, con `id` en lugar de `_id`.
+- [x] `GET /api/orders` responde 200 con los 4 pedidos del seed, `createdAt`/`updatedAt` ISO, importes en centavos y sin `_id`.
+- [x] `GET /api/orders?status=ready` devuelve solo `DOS-1043`; `?status=inventado` responde 400 `INVALID_PAYLOAD`; `?limit=0` y `?limit=201` responden 400.
+- [x] `GET /api/events` responde 200 ordenado por `timestamp` descendente; `?orderId=DOS-1041` devuelve un solo evento; `?traceId=` inexistente devuelve `[]`.
+- [x] `POST /api/orders` con `p2 × 2` + `p5 × 1` responde 201, `code: "DOS-1045"`, `status: "created"`, `posStatus: "draft"`, `totalCents: 32500`, y devuelve `Location`.
+- [x] El evento de creación tiene `type: "created"`, `from: null`, `to: "created"`, `module: "customer"` y el mismo `traceId` que la cabecera `X-Trace-Id`.
+- [x] Tres `POST` consecutivos generan `DOS-1045`, `DOS-1046` y `DOS-1047` sin duplicados.
+- [x] `POST /api/orders` con `status`, `posStatus`, `code` o `items` en el body responde 400 `INVALID_PAYLOAD`.
+- [x] `POST /api/orders` con producto inexistente responde 400 `PRODUCT_NOT_FOUND` y no crea pedido ni evento.
+- [x] `POST /api/orders` con producto `available: false` o `quantity: 0` responde 409 `PRODUCT_UNAVAILABLE` o 400 `INVALID_QUANTITY`, respectivamente.
+- [x] `POST /api/orders` con `restaurantId` inexistente responde 404 `RESTAURANT_NOT_FOUND`.
+- [x] `PATCH /api/orders/DOS-1041/transition` con `{ "to": "confirmed", "module": "pos" }` responde 200, deja `status: "confirmed"` y crea un evento `status_changed` con `from: "created"`, `to: "confirmed"` y `driverId: null`.
+- [x] `PATCH /api/orders/DOS-1041/transition` con `{ "to": "delivered", "module": "driver", "driverId": "driver_01" }` responde 409 `INVALID_TRANSITION`, no muta el pedido y no crea evento.
+- [x] La misma transición `created → confirmed` con `module: "driver"` responde 403 `MODULE_NOT_ALLOWED`.
+- [x] `PATCH /api/orders/DOS-9999/transition` responde 404 `ORDER_NOT_FOUND`.
+- [x] `PATCH /api/orders/DOS-1041/transition` con `{ "to": "out_for_delivery", "driverId": "driver_01" }` responde 409 `DISPATCH_REQUIRED`.
+- [x] `PATCH /api/orders/DOS-1043/dispatch` con `{ "driverId": "driver_01" }` responde 200, deja `status: "out_for_delivery"` y `driverId: "driver_01"`, y crea un único evento.
+- [x] Repetir `dispatch` sobre `DOS-1043` responde 409 y no crea un segundo evento.
+- [x] `dispatch` con `driverId: "driver_99"` responde 404 `DRIVER_NOT_FOUND`; con un driver `active: false` responde 409 `DRIVER_INACTIVE`.
+- [x] `PATCH /api/orders/DOS-1044/transition` con `{ "to": "delivered", "module": "driver", "driverId": "driver_02" }` responde 409 `DRIVER_MISMATCH` y no muta el pedido.
+- [x] `PATCH /api/orders/DOS-1044/transition` con `{ "to": "delivered", "module": "driver", "driverId": "driver_01" }` responde 200 y deja `status: "delivered"`.
+- [x] `PATCH /api/orders/DOS-1044/payment` sobre un pedido recién entregado responde 409 `PAYMENT_NOT_ALLOWED`; tras marcarlo `delivered` desde un seed limpio, responde 200 y deja `posStatus: "paid"` con un evento `payment_closed`.
+- [x] Un segundo `payment` sobre el mismo pedido responde 409 `PAYMENT_NOT_ALLOWED`.
+- [x] Cancelar un pedido `created` con `module: "customer"` deja `status: "cancelled"` y `posStatus: "cancel"`; cancelar un pedido `paid` no cambia `posStatus`.
+- [x] Toda respuesta de error contiene `status`, `code`, `message` y `traceId`; `errorStack` solo aparece en desarrollo.
+- [x] Si se fuerza un fallo de `events.create` en las pruebas, el pedido vuelve a su estado anterior y la respuesta es 500 `AUDIT_WRITE_FAILED`.
+- [x] Toda respuesta incluye la cabecera `X-Trace-Id`.
+- [x] `npm test` pasa sin MongoDB, sin red y sin variables de entorno, incluyendo los archivos nuevos y sin regresiones en las 121 pruebas actuales.
+- [x] El diff de la fase solo toca `back-end/`, `specs/` e `IMPLEMENTATION_PLAN.md`; ningún archivo de `front-end/`, `domain/` o el seed cambia.
+- [x] No se añaden dependencias npm ni scripts nuevos salvo ampliar el array de `npm test`.
 
 ## Decisiones tomadas y descartadas
 

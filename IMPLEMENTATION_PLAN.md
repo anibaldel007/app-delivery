@@ -166,21 +166,22 @@ Endpoints orientativos (ajustar nombres a las convenciones existentes):
 | `GET` | `/api/drivers` | Consultar repartidores |
 | `GET` | `/api/orders` | Consultar pedidos, con filtros simples si hacen falta |
 | `POST` | `/api/orders` | Crear pedido |
-| `PATCH` | `/api/orders/:id/transition` | Ejecutar una transición válida |
-| `PATCH` o `POST` | `/api/orders/:id/dispatch` | Asignar driver y despachar pedido listo |
+| `PATCH` | `/api/orders/:code/transition` | Ejecutar una transición válida |
+| `PATCH` | `/api/orders/:code/dispatch` | Asignar driver y despachar pedido listo |
+| `PATCH` | `/api/orders/:code/payment` | Cobrar un pedido entregado |
 | `GET` | `/api/events` | Consultar auditoría |
 
 Tareas:
 
-- [ ] Mantener controladores delgados y lógica de negocio en servicios.
-- [ ] Validar entradas y comprobar que los recursos existan.
-- [ ] Rechazar transiciones inválidas con un error de conflicto comprensible.
-- [ ] Comprobar que el driver asignado sea válido y esté activo.
-- [ ] Comprobar que solo el driver asignado pueda completar la entrega.
-- [ ] Guardar cambios del pedido y su evento de auditoría de forma consistente.
-- [ ] Generar `traceId` para cada operación relevante.
-- [ ] Evitar endpoints que permitan al cliente escribir cualquier estado sin validación.
-- [ ] Probar los casos válidos, inválidos y de recursos inexistentes.
+- [x] Mantener controladores delgados y lógica de negocio en servicios.
+- [x] Validar entradas y comprobar que los recursos existan.
+- [x] Rechazar transiciones inválidas con un error de conflicto comprensible.
+- [x] Comprobar que el driver asignado sea válido y esté activo.
+- [x] Comprobar que solo el driver asignado pueda completar la entrega.
+- [x] Guardar cambios del pedido y su evento de auditoría de forma consistente.
+- [x] Generar `traceId` para cada operación relevante.
+- [x] Evitar endpoints que permitan al cliente escribir cualquier estado sin validación.
+- [x] Probar los casos válidos, inválidos y de recursos inexistentes.
 
 **Criterio de aceptación:** la API hace cumplir la máquina de estados aunque se invoque sin pasar por la interfaz.
 
@@ -339,8 +340,8 @@ No avances automáticamente a la siguiente fase si la fase actual tiene fallos i
 - [x] Fase 1 — Estabilizar frontend y flujo mock.
 - [x] Fase 2 — Definir y probar dominio MERN.
 - [x] Fase 3 — Backend Express y MongoDB.
-- [ ] Fase 4 — API REST y reglas de negocio.
+- [x] Fase 4 — API REST y reglas de negocio.
 - [ ] Fase 5 — Integración React con API.
 - [ ] Fase 6 — Verificación integral y demo.
 
-**Estado real:** Fases 0, 1, 2 y 3 completadas. El frontend (Puerto 8080, SSR con TanStack Start) sigue en modo mock. El backend (Puerto 8000, Express 5 + Mongoose) ya tiene los cinco modelos Mongoose, seed idempotente (1 restaurante, 12 productos, 1 driver, 4 pedidos y 4 eventos), `npm run seed`, `GET /api/health` y manejo de rutas 404; aún no expone endpoints de negocio. El dominio puro está implementado en `back-end/domain/` y `npm test` cubre dominio, modelos y seed con 121 pruebas de `node --test`, sin MongoDB. La carga de datos desde la API y los estados de carga/error de red corresponden a la Fase 5. Este documento sigue siendo una hoja de ruta; no implica que las fases 4–6 estén implementadas.
+**Estado real:** Fases 0, 1, 2, 3 y 4 completadas. El frontend (Puerto 8080, SSR con TanStack Start) sigue en modo mock. El backend (Puerto 8000, Express 5 + Mongoose) tiene los cinco modelos Mongoose, seed idempotente (1 restaurante, 12 productos, 1 driver, 4 pedidos y 4 eventos), `npm run seed`, `GET /api/health` y la API REST de negocio: catálogo de solo lectura, creación y consulta de pedidos, transiciones, despacho, cobro y auditoría, con validación de payloads, `traceId` por petición, compare-and-set y compensación pedido + evento. `npm test` cubre dominio, modelos, seed, servicios y controladores con 216 pruebas de `node --test`, sin MongoDB ni red. La carga de datos desde la API y los estados de carga/error de red corresponden a la Fase 5; este documento sigue siendo una hoja de ruta y no implica que las fases 5–6 estén implementadas.

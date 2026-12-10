@@ -3,7 +3,7 @@
 API REST de DeliveryOS, construida con **Node.js + Express 5 + MongoDB/Mongoose** en CommonJS. Forma parte del proyecto MERN junto a [`front-end/`](../front-end), una SPA React 19 con TanStack Start que actualmente funciona en modo mock con `localStorage`.
 
 > [!IMPORTANT]
-> Este backend ya tiene **modelos Mongoose, seed idempotente, health check y manejo de rutas 404**, pero **todavía no expone endpoints de negocio**. Los directorios `controllers/` y `services/` siguen reservados para la Fase 4. El dominio puro está implementado y probado en [`domain/`](./domain) y el contrato completo en [`DOMAIN.md`](./DOMAIN.md). La hoja de ruta está en [`IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md).
+> Este backend expone la **API REST de negocio** (Fase 4): catálogo de solo lectura, pedidos, transiciones, despacho, cobro y auditoría. El frontend sigue funcionando en modo mock con `localStorage`; conectarlo a esta API es la Fase 5. El dominio puro está implementado y probado en [`domain/`](./domain) y su contrato completo en [`DOMAIN.md`](./DOMAIN.md). La hoja de ruta está en [`IMPLEMENTATION_PLAN.md`](../IMPLEMENTATION_PLAN.md).
 
 ## Stack
 
@@ -76,7 +76,7 @@ CLIENT_ORIGIN=http://localhost:8080
 | `npm run dev` | Arranca `app.js` con `nodemon` (recarga automática) |
 | `npm start` | Arranca `app.js` con `node` |
 | `npm run seed` | Conecta, siembra los datos demo, imprime el resumen y desconecta |
-| `npm test` | Ejecuta las pruebas de `domain/`, `models/` y `seed/` con `node --test`; no requiere MongoDB |
+| `npm test` | Ejecuta las pruebas de `domain/`, `models/`, `seed/`, `services/` y `controllers/` con `node --test`; no requiere MongoDB ni red |
 
 No hay scripts de lint ni build en el backend.
 
@@ -89,10 +89,15 @@ back-end/
 │   ├── config.js              # Configuración congelada desde process.env y valores por defecto
 │   └── database.js            # Conexión a MongoDB; termina el proceso (exit 1) si falla
 ├── middlewares/
-│   ├── globalErrorHandler.js  # Respuesta JSON de errores
-│   └── notFound.js            # Genera un 404 y delega en el error handler
+│   ├── asyncHandler.js        # Envuelve controladores async y delega errores en next
+│   ├── globalErrorHandler.js  # Respuesta JSON de errores con code y traceId
+│   ├── notFound.js            # Genera un 404 con code NOT_FOUND
+│   └── requestTrace.js        # Asigna req.traceId y la cabecera X-Trace-Id
 ├── routes/
-│   └── health.js              # GET /api/health (200/503 según Mongo)
+│   ├── catalog.js             # GET /api/restaurants, /api/products, /api/drivers
+│   ├── events.js              # GET /api/events
+│   ├── health.js              # GET /api/health (200/503 según Mongo)
+│   └── orders.js              # GET/POST /api/orders y PATCH de mutaciones
 ├── models/                    # Modelos Mongoose
 │   ├── fieldTypes.js          # Campos enteros y de centavos reutilizables
 │   ├── Restaurant.js
@@ -116,8 +121,21 @@ back-end/
 │   ├── orders.js              # Creación de pedidos y cierre de pago
 │   ├── index.js               # API pública del dominio
 │   └── __tests__/             # Pruebas con node:test
-├── controllers/               # (vacío) Controladores para la Fase 4
-├── services/                  # (vacío) Lógica de negocio para la Fase 4
+├── controllers/               # Controladores delgados: params/body/query → servicio → respuesta
+│   ├── catalog-controller.js
+│   ├── events-controller.js
+│   ├── orders-controller.js
+│   └── __tests__/controllers.test.js
+├── services/
+│   ├── api-error.js           # Error HTTP con statusCode y code
+│   ├── catalog-service.js     # Lecturas de restaurantes, productos y drivers
+│   ├── events-service.js      # Lectura de auditoría
+│   ├── order-code.js          # nextOrderCode(codes) puro
+│   ├── orders-service.js      # Creación, transición, despacho, cobro y listado
+│   ├── repositories.js        # Implementación Mongoose con .lean()
+│   ├── serializers.js         # Date → ISO, _id → id y forma pública
+│   ├── validation.js          # Parseo y validación de bodies y query strings
+│   └── __tests__/             # Pruebas con repos falsos
 ├── DOMAIN.md                  # Contrato de entidades, reglas y eventos
 ├── .env.example               # Plantilla sin secretos
 ├── .env                       # Local, no versionado
@@ -144,7 +162,7 @@ Detalles de validación:
 - Cantidades enteras `>= 1`.
 - `Order.items` exige al menos un ítem y guarda el snapshot de nombre y precio.
 - `OrderEvent.orderId` referencia lógicamente a `Order.code` (string), sin `foreign key` de Mongo.
-- Fechas `Date` en MongoDB; la conversión ISO ↔ `Date` vive en el seed y, en la Fase 4, en el mapeo de la API.
+- Fechas `Date` en MongoDB; la conversión ISO ↔ `Date` vive en el seed y en `services/serializers.js`.
 
 ## Seed de datos demo
 
@@ -171,10 +189,29 @@ Características:
 
 ## Endpoints
 
-| Método | Ruta | Estado | Descripción |
+| Método | Ruta | Éxito | Uso |
 |---|---|---|---|
-| `GET` | `/` | Implementado | Mensaje de bienvenida / verificación básica |
-| `GET` | `/api/health` | Implementado | Estado del servidor y de la conexión a Mongo |
+| `GET` | `/` | 200 | Mensaje de bienvenida / verificación básica |
+| `GET` | `/api/health` | 200 / 503 | Estado del servidor y de la conexión a Mongo |
+| `GET` | `/api/restaurants` | 200 `Restaurant[]` | Consultar sucursales |
+| `GET` | `/api/products` | 200 `Product[]` | Catálogo |
+| `GET` | `/api/drivers` | 200 `Driver[]` | Repartidores |
+| `GET` | `/api/orders` | 200 `Order[]` | Pedidos, con filtros |
+| `POST` | `/api/orders` | 201 `{ order, event }` | Crear pedido |
+| `PATCH` | `/api/orders/:code/transition` | 200 `{ order, event }` | Cambiar estado |
+| `PATCH` | `/api/orders/:code/dispatch` | 200 `{ order, event }` | Asignar driver y salir |
+| `PATCH` | `/api/orders/:code/payment` | 200 `{ order, event }` | Cobrar pedido entregado |
+| `GET` | `/api/events` | 200 `OrderEvent[]` | Auditoría |
+
+Convenciones de la API:
+
+- **Identificador de pedido:** `code` (`DOS-####`); el `_id` ObjectId nunca se expone.
+- **Identificador de catálogo:** `_id` se serializa como `id`.
+- **Importes:** enteros en centavos (`subtotalCents`, `totalCents`, `unitPriceCents`, `lineTotalCents`). La API nunca devuelve `Bs 325,00`.
+- **Fechas:** `createdAt`, `updatedAt` y `timestamp` como ISO 8601, no como `Date`.
+- **Listas:** array plano, sin envelope. **Mutaciones:** `{ order, event }`.
+- **Trace:** cada petición recibe un `traceId`, se copia al evento de auditoría y se devuelve en la cabecera `X-Trace-Id` y en los errores.
+- **Cuerpos estrictos:** se rechazan con 400 las claves `code`, `status`, `posStatus`, `items`, `_id` y `totalCents`.
 
 `GET /api/health` responde `200` cuando `mongoose.connection.readyState === 1` y `503` en caso contrario. Usa la hora real de la petición (no el reloj demo):
 
@@ -186,28 +223,188 @@ Características:
 { "status": "degraded", "db": "disconnected", "uptime": 12.34, "timestamp": "2026-12-09T12:00:00.000Z" }
 ```
 
+### Catálogo (solo lectura)
+
+```sh
+curl http://localhost:8000/api/restaurants
+curl http://localhost:8000/api/products?category=Bebidas\&available=true
+curl http://localhost:8000/api/drivers?active=true
+```
+
+Con el seed: 1 restaurante, 12 productos y 1 driver, todos con `id` en lugar de `_id`.
+
+### Pedidos
+
+```sh
+# Listado con filtros opcionales
+curl "http://localhost:8000/api/orders?status=ready&limit=50"
+curl "http://localhost:8000/api/orders?posStatus=draft&driverId=driver_01"
+
+# Crear pedido: el backend genera code, status y posStatus
+curl -X POST http://localhost:8000/api/orders \
+  -H "Content-Type: application/json" \
+  -d '{
+    "restaurantId": "rest_01",
+    "customer": { "name": "María González", "phone": "555 010 2020", "address": "Colima 145, Roma Norte" },
+    "selection": [{ "productId": "p2", "quantity": 2 }, { "productId": "p5", "quantity": 1 }],
+    "actor": "María González"
+  }'
+```
+
+- `restaurantId`, `customer` y `selection` son obligatorios; `actor` es opcional y por defecto es `customer.name`.
+- `selection` exige al menos un ítem, `productId` string, `quantity` entero ≥ 1 y sin productos repetidos.
+- El backend carga restaurante y productos y llama a `createOrder` del dominio con `{ id, name, priceCents, available }`.
+- `nextOrderCode()` toma el mayor sufijo numérico de los códigos existentes y suma 1 (base `DOS-1001`; con el seed, el primero es `DOS-1045`). Ante `E11000` reintenta hasta 3 veces y luego responde 409 `CODE_CONFLICT`.
+- El pedido nace `status: "created"`, `posStatus: "draft"`, `driverId: null`; `createdAt`/`updatedAt` los fija el servidor.
+- La respuesta 201 incluye `Location: /api/orders/DOS-1045`. Si falla el evento, se elimina el pedido recién creado y se responde 500 `AUDIT_WRITE_FAILED`.
+
+```sh
+# Transición de estado
+curl -X PATCH http://localhost:8000/api/orders/DOS-1041/transition \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "confirmed", "module": "pos", "actor": "POS" }'
+
+# Despacho: asigna driver y pasa a out_for_delivery en una sola escritura
+curl -X PATCH http://localhost:8000/api/orders/DOS-1043/dispatch \
+  -H "Content-Type: application/json" \
+  -d '{ "driverId": "driver_01", "module": "pos", "actor": "POS" }'
+
+# Cobro: solo desde delivered + draft
+curl -X PATCH http://localhost:8000/api/orders/DOS-1044/payment \
+  -H "Content-Type: application/json" \
+  -d '{ "module": "pos", "actor": "POS" }'
+```
+
+`/transition`:
+
+- `to` es obligatorio y debe pertenecer a `STATUSES`. `module` es opcional (`pos` por defecto) y debe pertenecer a `MODULES`. `actor` es opcional (`POS`, `Driver`, `Cliente` o `Sistema` según el módulo).
+- `driverId` solo se acepta (y es obligatorio) cuando `to = "delivered"`.
+- `to = "out_for_delivery"` responde 409 `DISPATCH_REQUIRED`; `paid`, `draft` y `cancel` responden 400 `INVALID_PAYLOAD` (el `posStatus` no se escribe por esta ruta).
+- El destino se valida contra la matriz de `TRANSITIONS`: `created → delivered` es 409 `INVALID_TRANSITION` aunque el módulo sea correcto.
+
+Whitelist de módulo por destino:
+
+| `to` | Módulos permitidos |
+|---|---|
+| `confirmed` | `pos` |
+| `preparing` | `pos` |
+| `ready` | `pos` |
+| `cancelled` | `pos`, `customer`, `driver` |
+| `delivered` | `driver` |
+
+Un módulo fuera de la lista responde 403 `MODULE_NOT_ALLOWED`.
+
+`/dispatch`:
+
+- Requiere un pedido en `ready`; `driverId` es obligatorio y `module` acepta `pos` o `driver`.
+- Driver inexistente → 404 `DRIVER_NOT_FOUND`; `active: false` → 409 `DRIVER_INACTIVE`.
+- `applyTransition` asigna `driverId` y cambia a `out_for_delivery` en una sola escritura. Un pedido ya en ruta responde 409 `INVALID_TRANSITION` sin generar otro evento.
+
+`/payment`:
+
+- Solo válido para `status: "delivered"` y `posStatus: "draft"`; cualquier otro caso es 409 `PAYMENT_NOT_ALLOWED`.
+- `closePayment` deja `posStatus: "paid"` y un evento `payment_closed` con `from: null`, `to: null`.
+- El único módulo permitido es `pos`; otro módulo responde 403 `MODULE_NOT_ALLOWED`.
+- Un pedido `paid` o `cancel` no se puede volver a cobrar.
+
+### Filtros y límites
+
+| Ruta | Filtros | Orden | Límite |
+|---|---|---|---|
+| `/api/orders` | `status`, `posStatus`, `driverId`, `restaurantId` | `createdAt` desc | 100 por defecto, 1–200 |
+| `/api/events` | `orderId`, `type`, `module`, `traceId` | `timestamp` desc | 200 por defecto, 1–500 |
+| `/api/products` | `category`, `available`, `restaurantId` | `_id` asc | sin límite |
+| `/api/drivers` | `active`, `restaurantId` | `_id` asc | sin límite |
+| `/api/restaurants` | `active` | `_id` asc | sin límite |
+
+- Un enum inválido o un `limit` no entero fuera de rango responde 400 `INVALID_PAYLOAD`.
+- `available` y `active` solo aceptan `true` / `false`.
+
+### Auditoría
+
+```sh
+curl "http://localhost:8000/api/events?orderId=DOS-1041"
+curl "http://localhost:8000/api/events?type=status_changed&limit=100"
+curl "http://localhost:8000/api/events?traceId=trace_2a1c9e77-5b4a-4f6e-9d1c-3a8f0b7e6d21"
+```
+
+Cada evento es append-only e incluye `id`, `orderId`, `type`, `label`, `from`/`to` cuando aplica, `actor`, `module`, `timestamp`, `traceId` y `driverId`.
+
+### Errores
+
+Toda respuesta de error contiene `status`, `code`, `message` y `traceId`; `errorStack` solo aparece con `NODE_ENV=development`. La cabecera `X-Trace-Id` está presente también en las respuestas correctas.
+
+```json
+// 409
+{
+  "status": 409,
+  "code": "INVALID_TRANSITION",
+  "message": "Transición inválida: Nuevo → Entregado.",
+  "traceId": "trace_2a1c9e77-5b4a-4f6e-9d1c-3a8f0b7e6d21",
+  "errorStack": ""
+}
+```
+
+| `code` | HTTP | Origen |
+|---|---|---|
+| `INVALID_TRANSITION` | 409 | `DomainError` |
+| `DRIVER_REQUIRED`, `DRIVER_MISMATCH`, `DRIVER_NOT_ASSIGNED`, `DRIVER_ALREADY_ASSIGNED`, `DRIVER_INACTIVE` | 409 | `DomainError` |
+| `PAYMENT_NOT_ALLOWED` | 409 | `DomainError` |
+| `PRODUCT_UNAVAILABLE` | 409 | `DomainError` |
+| `CUSTOMER_DATA_REQUIRED`, `EMPTY_ORDER`, `INVALID_QUANTITY`, `DUPLICATE_ITEM`, `PRODUCT_NOT_FOUND`, `INVALID_AMOUNT`, `INVALID_EVENT_CONTEXT` | 400 | `DomainError` |
+| `INVALID_PAYLOAD` | 400 | `ApiError` |
+| `MODULE_NOT_ALLOWED` | 403 | `ApiError` |
+| `ORDER_NOT_FOUND`, `RESTAURANT_NOT_FOUND`, `DRIVER_NOT_FOUND`, `NOT_FOUND` | 404 | `ApiError` / `notFound` |
+| `DISPATCH_REQUIRED`, `ORDER_CHANGED`, `CODE_CONFLICT` | 409 | `ApiError` |
+| `AUDIT_WRITE_FAILED`, `INTERNAL` | 500 | `ApiError` |
+
 Cualquier ruta inexistente responde con el JSON del `globalErrorHandler`:
 
 ```json
 // GET /api/desconocida → 404
 {
   "status": 404,
+  "code": "NOT_FOUND",
   "message": "Ruta no encontrada: GET /api/desconocida",
+  "traceId": "trace_…",
   "errorStack": "…" // solo en development
 }
 ```
 
-Endpoints previstos para la Fase 4, **todavía no implementados**:
+### Consistencia pedido + evento
 
-| Método | Ruta | Uso |
-|---|---|---|
-| `GET` | `/api/products` | Catálogo |
-| `GET` | `/api/drivers` | Repartidores |
-| `GET` | `/api/orders` | Pedidos |
-| `POST` | `/api/orders` | Crear pedido |
-| `PATCH` | `/api/orders/:id/transition` | Ejecutar una transición válida |
-| `PATCH` | `/api/orders/:id/dispatch` | Asignar driver y despachar un pedido listo |
-| `GET` | `/api/events` | Auditoría |
+El `mongod` del demo es standalone, así que no se usan transacciones:
+
+1. El servicio valida el payload y carga el pedido por `code` (inexistente → 404).
+2. Llama al dominio con `{ actor, module, drivers, driverId, now: nowIso(), traceId }`.
+3. Escribe el pedido con compare-and-set por `status` leído. Si no matchea, responde 409 `ORDER_CHANGED` y no crea evento.
+4. Inserta el evento de auditoría.
+5. Si el evento falla, restaura `status`, `posStatus`, `driverId` y `updatedAt` previos y responde 500 `AUDIT_WRITE_FAILED`.
+
+La creación sigue el mismo patrón: insertar pedido, insertar evento y, si el evento falla, borrar el pedido recién creado. La compensación no es atómica (el proceso podría caer entre ambos pasos); se documenta como limitación del demo de un solo proceso.
+
+### Serialización
+
+`services/serializers.js` es el único lugar que convierte `Date` a ISO y `_id` a `id`; los controladores nunca devuelven documentos sin serializar.
+
+```json
+{
+  "code": "DOS-1044",
+  "restaurantId": "rest_01",
+  "branch": "Roma Norte",
+  "customer": { "name": "Diego Ramírez", "phone": "555 010 2020", "address": "Orizaba 120, Roma Norte" },
+  "items": [
+    { "productId": "p2", "name": "Tacos de birria", "unitPriceCents": 14500, "quantity": 2, "lineTotalCents": 29000 }
+  ],
+  "subtotalCents": 29000,
+  "totalCents": 29000,
+  "status": "out_for_delivery",
+  "posStatus": "draft",
+  "driverId": "driver_01",
+  "createdAt": "2026-12-08T17:54:00.000Z",
+  "updatedAt": "2026-12-08T17:54:00.000Z"
+}
+```
 
 ## Comportamiento del servidor
 
@@ -218,8 +415,11 @@ Endpoints previstos para la Fase 4, **todavía no implementados**:
 5. Monta `express.json()`.
 6. Responde `GET /` con `{ "message": "Hello, World POS server!" }`.
 7. Monta `GET /api/health`.
-8. Cualquier ruta no reconocida pasa por `notFound`, que crea un `Error` con `statusCode = 404`.
-9. `globalErrorHandler` responde `{ status, message, errorStack }`, tomando `err.statusCode` (por defecto `500`) e incluyendo `errorStack` solo en `development`.
+8. Añade `requestTrace`, que asigna `req.traceId` y la cabecera `X-Trace-Id` a cada petición.
+9. Monta `/api/orders`, `/api/events` y el router de catálogo en `/api`.
+10. Cualquier ruta no reconocida pasa por `notFound`, que crea un `Error` con `statusCode = 404` y `code = "NOT_FOUND"`.
+11. Los controladores async se envuelven con `asyncHandler`, que delega cualquier rechazo en `next`.
+12. `globalErrorHandler` responde `{ status, code, message, traceId, errorStack }`, tomando `err.statusCode` (por defecto `500`) e incluyendo `errorStack` solo en `development`.
 
 `npm run seed` replica el ajuste de DNS del paso 2 para poder conectarse desde la CLI.
 
@@ -234,7 +434,7 @@ Las reglas viven en `back-end/domain/` y se documentan en [`DOMAIN.md`](./DOMAIN
 - Dinero en centavos; fechas ISO UTC; el formato `es-BO` / `America/La_Paz` es solo presentación.
 - Los errores son `DomainError` con `code` y `statusCode` (400/409).
 
-`npm test` corre las pruebas del dominio, de los modelos y del seed sin MongoDB.
+`npm test` corre las pruebas del dominio, los modelos, el seed, los servicios y los controladores sin MongoDB ni red.
 
 ## Convenciones al implementar
 
@@ -252,15 +452,15 @@ Las reglas viven en `back-end/domain/` y se documentan en [`DOMAIN.md`](./DOMAIN
 
 ## Limitaciones conocidas
 
-- Solo están implementados `GET /` y `GET /api/health`; no hay endpoints de negocio (Fase 4).
 - El frontend aún no consume esta API: la integración corresponde a la Fase 5 y sustituirá gradualmente el modo mock.
 - El seed no propaga cambios de `seed/data.js` a documentos existentes y no existe reset ni seed por HTTP.
 - Los índices únicos fallan si la colección ya contiene duplicados; en una base con datos previos hay que limpiarlos antes.
-- No hay pruebas de integración contra MongoDB real; la conexión y la idempotencia del seed se verifican a mano.
+- La consistencia pedido + evento usa compare-and-set y compensación, no transacciones; la compensación no es atómica si el proceso cae entre la escritura del pedido y la del evento.
+- No hay pruebas de integración automatizadas contra MongoDB real; los servicios y controladores usan fakes y la API se verifica a mano con los `curl` de este README.
 - `connectDB` termina el proceso si Mongo no está disponible al arrancar; el `503` de `/api/health` solo cubre una caída posterior.
 - `validateSync()` (usado por los tests de esquema) está deprecado en Mongoose 9 y emite warnings; funciona en la versión instalada.
 - `package.json` declara `"main": "index.js"`, pero el punto de entrada real es `app.js` (los scripts así lo indican).
-- No hay autenticación, autorización ni roles.
+- No hay autenticación, autorización ni roles: cualquier cliente puede llamar a la API y `actor`/`module` son declarativos.
 - El backend fuerza DNS públicos fuera de producción; en redes que los bloqueen hay que ajustar `NODE_ENV` o la configuración.
 
 ## Solución de problemas
