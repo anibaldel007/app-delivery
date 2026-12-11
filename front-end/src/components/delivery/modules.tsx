@@ -48,7 +48,7 @@ export function ProductPhoto({ photo, name }: { photo: number; name: string }) {
   );
 }
 export function CustomerModule({ compact = false }: { compact?: boolean }) {
-  const { state, add, createOrder } = useDelivery();
+  const { state, add, createOrder, creatingOrder } = useDelivery();
   const [category, setCategory] = useState("Todos");
   const [search, setSearch] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -185,17 +185,18 @@ export function CustomerModule({ compact = false }: { compact?: boolean }) {
             <strong>{money(total)}</strong>
           </div>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              const data = new FormData(e.currentTarget);
-              const id = createOrder(
+              const form = e.currentTarget;
+              const data = new FormData(form);
+              const id = await createOrder(
                 String(data.get("customer")).trim(),
                 String(data.get("phone")).trim(),
                 String(data.get("address")).trim(),
               );
               if (id) {
                 setConfirmation(id);
-                e.currentTarget.reset();
+                form.reset();
               }
             }}
           >
@@ -224,8 +225,13 @@ export function CustomerModule({ compact = false }: { compact?: boolean }) {
               required
               pattern=".*\S.*"
             />
-            <Button type="submit" className="w-full" disabled={!count}>
-              Crear pedido <ArrowRight />
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={!count || creatingOrder}
+              aria-busy={creatingOrder}
+            >
+              {creatingOrder ? "Creando…" : "Crear pedido"} <ArrowRight />
             </Button>
           </form>
         </aside>
@@ -234,9 +240,10 @@ export function CustomerModule({ compact = false }: { compact?: boolean }) {
   );
 }
 function OrderCard({ order, compact = false }: { order: Order; compact?: boolean }) {
-  const { state, advance, close } = useDelivery();
+  const { state, advance, close, pending } = useDelivery();
   const [selectedDriver, setSelectedDriver] = useState(order.driverId || "");
   const assignedDriver = state.drivers.find((driver) => driver.id === order.driverId);
+  const busy = Boolean(pending[order.id]);
   return (
     <article className="order-card">
       <div className="order-top">
@@ -253,7 +260,8 @@ function OrderCard({ order, compact = false }: { order: Order; compact?: boolean
       <div className="order-items">
         {order.items.map((i) => (
           <p key={i.productId}>
-            <span>{i.quantity}×</span> {state.products.find((p) => p.id === i.productId)?.name}
+            <span>{i.quantity}×</span>{" "}
+            {i.name ?? state.products.find((p) => p.id === i.productId)?.name}
           </p>
         ))}
       </div>
@@ -265,6 +273,7 @@ function OrderCard({ order, compact = false }: { order: Order; compact?: boolean
         <Button
           size="sm"
           className="w-full"
+          disabled={busy}
           onClick={() => advance(order.id, "confirmed", { module: "pos", actor: "POS" })}
         >
           <Check />
@@ -275,6 +284,7 @@ function OrderCard({ order, compact = false }: { order: Order; compact?: boolean
         <Button
           size="sm"
           className="w-full"
+          disabled={busy}
           onClick={() => advance(order.id, "preparing", { module: "pos", actor: "POS" })}
         >
           <ChefHat />
@@ -285,6 +295,7 @@ function OrderCard({ order, compact = false }: { order: Order; compact?: boolean
         <Button
           size="sm"
           className="w-full"
+          disabled={busy}
           onClick={() => advance(order.id, "ready", { module: "pos", actor: "POS" })}
         >
           <Package />
@@ -310,7 +321,7 @@ function OrderCard({ order, compact = false }: { order: Order; compact?: boolean
           <Button
             size="sm"
             className="w-full"
-            disabled={!selectedDriver}
+            disabled={!selectedDriver || busy}
             onClick={() =>
               advance(order.id, "out_for_delivery", {
                 driverId: selectedDriver,
@@ -330,7 +341,7 @@ function OrderCard({ order, compact = false }: { order: Order; compact?: boolean
         </div>
       )}
       {order.status === "delivered" && order.posStatus === "draft" && (
-        <Button size="sm" className="w-full" onClick={() => close(order.id)}>
+        <Button size="sm" className="w-full" disabled={busy} onClick={() => close(order.id)}>
           <ReceiptText />
           Cerrar y cobrar
         </Button>
@@ -346,6 +357,7 @@ function OrderCard({ order, compact = false }: { order: Order; compact?: boolean
           variant="ghost"
           size="sm"
           className="w-full text-muted-foreground"
+          disabled={busy}
           onClick={() => advance(order.id, "cancelled", { module: "pos", actor: "POS" })}
         >
           <X />
@@ -392,7 +404,7 @@ export function PosModule({ compact = false }: { compact?: boolean }) {
   );
 }
 export function DriverModule({ compact = false }: { compact?: boolean }) {
-  const { state, advance } = useDelivery();
+  const { state, advance, pending } = useDelivery();
   const [filter, setFilter] = useState("En ruta");
   const [activeDriver, setActiveDriver] = useState(
     () => state.drivers.find((driver) => driver.active)?.id ?? "",
@@ -502,6 +514,7 @@ export function DriverModule({ compact = false }: { compact?: boolean }) {
             {o.status === "out_for_delivery" && (
               <Button
                 className="w-full"
+                disabled={Boolean(pending[o.id])}
                 onClick={() =>
                   advance(o.id, "delivered", {
                     driverId: activeDriver,
@@ -517,6 +530,7 @@ export function DriverModule({ compact = false }: { compact?: boolean }) {
             {o.status === "ready" && (
               <Button
                 className="w-full"
+                disabled={Boolean(pending[o.id])}
                 onClick={() =>
                   advance(o.id, "out_for_delivery", {
                     driverId: activeDriver,
@@ -533,6 +547,7 @@ export function DriverModule({ compact = false }: { compact?: boolean }) {
               <Button
                 variant="outline"
                 className="w-full"
+                disabled={Boolean(pending[o.id])}
                 onClick={() => advance(o.id, "cancelled", { module: "driver", actor: activeName })}
               >
                 Reportar incidencia

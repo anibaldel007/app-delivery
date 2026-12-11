@@ -12,7 +12,12 @@ export type Product = {
   category: string;
   photo: number;
 };
-export type Item = { productId: string; quantity: number };
+export type Item = {
+  productId: string;
+  quantity: number;
+  name?: string | undefined; // snapshot stored on an order; the cart never needs it
+  unitPrice?: number | undefined; // Bs; snapshot stored on an order
+};
 export type Driver = { id: string; name: string; active: boolean };
 export type Restaurant = {
   id: string;
@@ -68,6 +73,16 @@ export const defaultRestaurant: Restaurant = {
   branch: "Roma Norte",
   city: "CDMX",
   initials: "LM",
+};
+
+// Shown on SSR and before the first API response in API mode, so the seed is
+// never mistaken for real data.
+export const API_PLACEHOLDER_RESTAURANT: Restaurant = {
+  id: "",
+  name: "Conectando…",
+  branch: "—",
+  city: "—",
+  initials: "··",
 };
 export const categories = [
   "Todos",
@@ -294,6 +309,22 @@ export function initialState(): State {
         traceId: `trace_demo_${1041 + index}`,
       }))
       .reverse(),
+  };
+}
+
+/**
+ * Neutral state for API mode: placeholder restaurant and empty collections.
+ * The store hydrates it from the API; it must never fall back to the demo seed.
+ */
+export function createApiInitialState(): State {
+  return {
+    restaurant: { ...API_PLACEHOLDER_RESTAURANT },
+    products: [],
+    orders: [],
+    events: [],
+    drivers: [],
+    cart: [],
+    nextId: 0,
   };
 }
 

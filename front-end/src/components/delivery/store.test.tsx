@@ -46,8 +46,8 @@ describe("Delivery store", () => {
     expect(result.current.state.cart).toHaveLength(1);
 
     let id: string | undefined;
-    act(() => {
-      id = result.current.createOrder("Ana", "555 123", "Calle 1");
+    await act(async () => {
+      id = await result.current.createOrder("Ana", "555 123", "Calle 1");
     });
 
     expect(id).toBe("DOS-1045");
@@ -72,7 +72,9 @@ describe("Delivery store", () => {
   it("records from, to, actor and module on a valid transition", async () => {
     const { result } = await renderStore();
 
-    act(() => result.current.advance("DOS-1041", "confirmed", { module: "pos", actor: "POS" }));
+    await act(async () => {
+      await result.current.advance("DOS-1041", "confirmed", { module: "pos", actor: "POS" });
+    });
 
     expect(result.current.state.orders.find((o) => o.id === "DOS-1041")?.status).toBe("confirmed");
     expect(result.current.state.events[0]).toMatchObject({
@@ -89,7 +91,9 @@ describe("Delivery store", () => {
     const { result } = await renderStore();
     const before = result.current.state.events.length;
 
-    act(() => result.current.advance("DOS-1041", "delivered", { module: "pos", actor: "POS" }));
+    await act(async () => {
+      await result.current.advance("DOS-1041", "delivered", { module: "pos", actor: "POS" });
+    });
 
     expect(result.current.state.orders.find((o) => o.id === "DOS-1041")?.status).toBe("created");
     expect(result.current.state.events).toHaveLength(before);
@@ -106,13 +110,13 @@ describe("Delivery store", () => {
 
     const { result } = await renderStore();
 
-    act(() =>
-      result.current.advance(target.id, "out_for_delivery", {
+    await act(async () => {
+      await result.current.advance(target.id, "out_for_delivery", {
         driverId: "driver_missing",
         module: "driver",
         actor: "Driver",
-      }),
-    );
+      });
+    });
 
     expect(result.current.state.orders.find((o) => o.id === target.id)?.status).toBe("ready");
     expect(toastError).toHaveBeenCalledWith("El repartidor seleccionado no existe.");
@@ -121,13 +125,13 @@ describe("Delivery store", () => {
   it("only lets the assigned rider complete the delivery", async () => {
     const { result } = await renderStore();
 
-    act(() =>
-      result.current.advance("DOS-1044", "delivered", {
+    await act(async () => {
+      await result.current.advance("DOS-1044", "delivered", {
         driverId: "driver_02",
         module: "driver",
         actor: "Driver",
-      }),
-    );
+      });
+    });
 
     expect(result.current.state.orders.find((o) => o.id === "DOS-1044")?.status).toBe(
       "out_for_delivery",
@@ -140,7 +144,9 @@ describe("Delivery store", () => {
 
     act(() => result.current.add("p1"));
     act(() => result.current.setAutoplay(true));
-    act(() => result.current.createOrder("Ana", "555 123", "Calle 1"));
+    await act(async () => {
+      await result.current.createOrder("Ana", "555 123", "Calle 1");
+    });
     act(() => result.current.reset());
 
     expect(result.current.state.orders).toHaveLength(4);
@@ -152,8 +158,8 @@ describe("Delivery store", () => {
     const { result } = await renderStore();
 
     act(() => result.current.add("p1"));
-    act(() => {
-      result.current.createOrder("Ana", "555 123", "Calle 1");
+    await act(async () => {
+      await result.current.createOrder("Ana", "555 123", "Calle 1");
     });
 
     await waitFor(() => {

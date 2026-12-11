@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  API_PLACEHOLDER_RESTAURANT,
+  createApiInitialState,
   defaultRestaurant,
   initialState,
   transitionOrder,
@@ -172,6 +174,31 @@ describe("Delivery rules", () => {
       expect(event.module).toMatch(/^(customer|pos|driver)$/);
       expect(event.traceId).toMatch(/^trace_demo_/);
     }
+  });
+
+  it("keeps the demo seed at 4 orders and 12 products", () => {
+    const s = initialState();
+    expect(s.orders).toHaveLength(4);
+    expect(s.products).toHaveLength(12);
+  });
+
+  it("creates a neutral API state with a placeholder restaurant and empty collections", () => {
+    const s = createApiInitialState();
+
+    expect(s.restaurant).toEqual(API_PLACEHOLDER_RESTAURANT);
+    expect(s.restaurant).toEqual({
+      id: "",
+      name: "Conectando…",
+      branch: "—",
+      city: "—",
+      initials: "··",
+    });
+    expect(s.products).toEqual([]);
+    expect(s.orders).toEqual([]);
+    expect(s.events).toEqual([]);
+    expect(s.drivers).toEqual([]);
+    expect(s.cart).toEqual([]);
+    expect(s.nextId).toBe(0);
   });
 
   it("calculates item totals from quantities", () => {

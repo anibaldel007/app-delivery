@@ -55,8 +55,15 @@ export function AppShell({
   subtitle: string;
 }) {
   const path = useLocation().pathname;
-  const { state, reset, autoplay, setAutoplay, loaded } = useDelivery();
+  const { state, reset, autoplay, setAutoplay, loaded, mode, connection, refreshing, retry } =
+    useDelivery();
   const [collapsed, setCollapsed] = useState(false);
+  const connectionLabel =
+    connection === "online"
+      ? "API en línea"
+      : connection === "offline"
+        ? "Sin conexión"
+        : "Conectando…";
   return (
     <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
       <aside className="sidebar">
@@ -91,12 +98,12 @@ export function AppShell({
         <div className="sidebar-bottom">
           <div className="demo-card">
             <span>
-              <Radio size={14} /> ENTORNO DEMO
+              <Radio size={14} /> {mode === "api" ? "ENTORNO API" : "ENTORNO DEMO"}
             </span>
             <strong>Tu operación, conectada.</strong>
             <p>{state.restaurant.name} · Restaurante mexicano</p>
             <span className="demo-version">
-              v1.0 <i /> Mock en vivo
+              v1.0 <i /> {mode === "api" ? "MongoDB en vivo" : "Mock en vivo"}
             </span>
           </div>
           <div className="sidebar-profile">
@@ -126,21 +133,49 @@ export function AppShell({
             <strong>{title}</strong>
           </div>
           <div className="topbar-actions">
-            <span className="demo-pill">
-              <i /> {loaded ? "Demo en vivo" : "Restaurando demo…"}
-            </span>
-            <Button variant="ghost" size="sm" onClick={reset} title="Restablecer datos iniciales">
-              <RotateCcw />
-              Reset
-            </Button>
-            <Button
-              variant={autoplay ? "secondary" : "outline"}
-              size="sm"
-              onClick={() => setAutoplay(!autoplay)}
-            >
-              {autoplay ? <Pause /> : <Play />}
-              {autoplay ? "Pausar flujo" : "Autoplay flujo"}
-            </Button>
+            {mode === "api" ? (
+              <>
+                <span
+                  className={`demo-pill connection-${connection}`}
+                  aria-busy={connection === "connecting" || refreshing}
+                >
+                  <i /> {connectionLabel}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void retry()}
+                  disabled={refreshing}
+                  title="Volver a cargar los datos de la API"
+                >
+                  <RotateCcw />
+                  Reintentar
+                </Button>
+              </>
+            ) : (
+              <>
+                <span className="demo-pill">
+                  <i /> {loaded ? "Demo en vivo" : "Restaurando demo…"}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={reset}
+                  title="Restablecer datos iniciales"
+                >
+                  <RotateCcw />
+                  Reset
+                </Button>
+                <Button
+                  variant={autoplay ? "secondary" : "outline"}
+                  size="sm"
+                  onClick={() => setAutoplay(!autoplay)}
+                >
+                  {autoplay ? <Pause /> : <Play />}
+                  {autoplay ? "Pausar flujo" : "Autoplay flujo"}
+                </Button>
+              </>
+            )}
           </div>
         </header>
         <main className="app-main">
@@ -152,7 +187,7 @@ export function AppShell({
             </div>
             <span className="branch-label">
               <MapPinIcon />
-              {state.restaurant.branch} <span className="mock-tag">DEMO</span>
+              {state.restaurant.branch} {mode === "mock" && <span className="mock-tag">DEMO</span>}
             </span>
           </div>
           {children}
@@ -173,7 +208,7 @@ function MapPinIcon() {
   return <Store size={14} />;
 }
 export function HubPage() {
-  const { state, highlight } = useDelivery();
+  const { state, highlight, mode } = useDelivery();
   const [tab, setTab] = useState("customer");
   const [timeline, setTimeline] = useState(true);
   const activeDriver = state.drivers.find((driver) => driver.active);
@@ -274,9 +309,7 @@ export function HubPage() {
         </span>
       </div>
       <div className="hub-section-heading">
-        <h2>
-          Operación en vivo <span className="mock-tag">MOCK</span>
-        </h2>
+        <h2>Operación en vivo {mode === "mock" && <span className="mock-tag">MOCK</span>}</h2>
         <Button variant="ghost" size="sm" onClick={() => setTimeline(!timeline)}>
           <Activity />
           {timeline ? "Ocultar actividad" : "Ver actividad"}
