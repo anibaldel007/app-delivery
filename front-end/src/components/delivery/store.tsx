@@ -1,6 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { toast } from "sonner";
 import {
+  API_PLACEHOLDER_RESTAURANT,
+  createApiInitialState,
   initialState,
   transitionOrder,
   cartTotal,
@@ -13,8 +23,28 @@ import {
   type EventType,
   type Module,
 } from "@/lib/delivery-model";
+import { resolveDataSource } from "@/lib/data-source";
+import { toCreateOrderPayload } from "@/lib/api-adapters";
+import { ApiClientError } from "@/services/api-client";
+import { fetchDrivers, fetchProducts, fetchRestaurants } from "@/services/catalog";
+import { fetchEvents } from "@/services/events";
+import {
+  createOrder as createOrderRequest,
+  dispatchOrder,
+  fetchOrders,
+  payOrder,
+  transitionOrder as transitionOrderRequest,
+} from "@/services/orders";
 
 const KEY = "deliveryos-demo-v2";
+
+export type Connection = "connecting" | "online" | "offline";
+
+function apiErrorMessage(error: unknown): string {
+  return error instanceof ApiClientError
+    ? error.message
+    : "No se pudo conectar con la API. Revisa que el backend esté en línea.";
+}
 
 type AdvanceOptions = {
   driverId?: string | undefined;
@@ -67,12 +97,79 @@ function isPersistedState(value: unknown): value is State {
 }
 
 function useDeliveryState() {
-  const [state, setState] = useState<State>(initialState);
+  const mode = resolveDataSource();
+  const [state, setState] = useState<State>(() =>
+    mode === "api" ? createApiInitialState() : initialState(),
+  );
   const [loaded, setLoaded] = useState(false);
   const [autoplay, setAutoplay] = useState(false);
   const [highlight, setHighlight] = useState("");
+  const [connection, setConnection] = useState<Connection>(
+    mode === "api" ? "connecting" : "online",
+  );
+  const [refreshing, setRefreshing] = useState(false);
+  const [creatingOrder, setCreatingOrder] = useState(false);
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const requestIdRef = useRef(0);
+  const pendingRef = useRef<Set<string>>(new Set());
+  const creatingRef = useRef(false);
+
+  const loadAll = useCallback(async () => {
+    if (mode !== "api") return;
+    const requestId = ++requestIdRef.current;
+    setConnection("connecting");
+    setRefreshing(true);
+    try {
+      const [restaurants, products, drivers, orders, events] = await Promise.all([
+        fetchRestaurants(),
+        fetchProducts(),
+        fetchDrivers(),
+        fetchOrders(),
+        fetchEvents(),
+      ]);
+      if (requestId !== requestIdRef.current) return;
+      setState((s) => ({
+        ...s,
+        restaurant: restaurants[0] ? { ...restaurants[0] } : { ...API_PLACEHOLDER_RESTAURANT },
+        products,
+        drivers,
+        orders,
+        events,
+      }));
+      setConnection("online");
+    } catch (error) {
+      if (requestId !== requestIdRef.current) return;
+      // Never fall back to the demo seed: the API is the only source of truth.
+      setConnection("offline");
+      toast.error(apiErrorMessage(error));
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setRefreshing(false);
+        setLoaded(true);
+      }
+    }
+  }, [mode]);
+
+  const refreshAll = useCallback(async () => {
+    if (mode !== "api") return;
+    const requestId = ++requestIdRef.current;
+    setRefreshing(true);
+    try {
+      const [orders, events] = await Promise.all([fetchOrders(), fetchEvents()]);
+      if (requestId !== requestIdRef.current) return;
+      setState((s) => ({ ...s, orders, events }));
+      setConnection("online");
+    } catch (error) {
+      if (requestId !== requestIdRef.current) return;
+      setConnection("offline");
+      toast.error(apiErrorMessage(error));
+    } finally {
+      if (requestId === requestIdRef.current) setRefreshing(false);
+    }
+  }, [mode]);
 
   useEffect(() => {
+    if (mode !== "mock") return;
     try {
       const saved = window.localStorage.getItem(KEY);
       if (saved) {
@@ -84,16 +181,40 @@ function useDeliveryState() {
       toast.error("No se pudo recuperar la demostración guardada.");
     }
     setLoaded(true);
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
+    if (mode !== "api") return;
+    void loadAll();
+  }, [mode, loadAll]);
+
+  useEffect(() => {
+    if (mode !== "api") return;
+    const refreshIfIdle = () => {
+      if (refreshing || creatingOrder || pendingRef.current.size > 0) return;
+      void refreshAll();
+    };
+    const onFocus = () => refreshIfIdle();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshIfIdle();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [mode, refreshing, creatingOrder, refreshAll]);
+
+  useEffect(() => {
+    if (mode !== "mock") return;
     if (loaded)
       try {
         window.localStorage.setItem(KEY, JSON.stringify(state));
       } catch {
         toast.error("No se pudo guardar la demostración en este dispositivo.");
       }
-  }, [state, loaded]);
+  }, [state, loaded, mode]);
 
   useEffect(() => {
     if (!highlight) return;
@@ -114,54 +235,149 @@ function useDeliveryState() {
       return { ...s, cart };
     });
 
+  const setPendingFor = useCallback((code: string, value: boolean) => {
+    if (value) pendingRef.current.add(code);
+    else pendingRef.current.delete(code);
+    setPending((previous) => {
+      if (value) return { ...previous, [code]: true };
+      const next = { ...previous };
+      delete next[code];
+      return next;
+    });
+  }, []);
+
   const advance = useCallback(
-    (id: string, status: Status, options: AdvanceOptions = {}) => {
+    async (id: string, status: Status, options: AdvanceOptions = {}) => {
       const order = state.orders.find((o) => o.id === id);
       if (!order) return;
+
+      if (mode !== "api") {
+        try {
+          const updated = transitionOrder(order, status, {
+            driverId: options.driverId,
+            drivers: state.drivers,
+          });
+          const module = options.module ?? "pos";
+          const actor = options.actor ?? (module === "driver" ? "Driver" : "POS");
+          setState((s) => ({
+            ...s,
+            orders: s.orders.map((o) => (o.id === id ? updated : o)),
+            events: [
+              makeEvent({
+                orderId: id,
+                label: labels[status],
+                module,
+                actor,
+                from: order.status,
+                to: status,
+                type: "status_changed",
+              }),
+              ...s.events,
+            ],
+          }));
+          setHighlight(status === "delivered" || module === "driver" ? "driver" : "pos");
+          toast.success(`${id} · ${labels[status]}`);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "No se pudo actualizar el pedido.");
+        }
+        return;
+      }
+
+      if (pendingRef.current.has(order.id)) return;
+      const module = options.module ?? "pos";
+      const actor = options.actor ?? (module === "driver" ? "Driver" : "POS");
+      setPendingFor(order.id, true);
+
       try {
-        const updated = transitionOrder(order, status, {
-          driverId: options.driverId,
-          drivers: state.drivers,
-        });
-        const module = options.module ?? "pos";
-        const actor = options.actor ?? (module === "driver" ? "Driver" : "POS");
+        const result =
+          status === "out_for_delivery"
+            ? await dispatchOrder({
+                code: order.id,
+                driverId: options.driverId ?? order.driverId ?? "",
+                module,
+                actor,
+              })
+            : status === "delivered"
+              ? await transitionOrderRequest({
+                  code: order.id,
+                  to: "delivered",
+                  module,
+                  actor,
+                  driverId: options.driverId ?? order.driverId,
+                })
+              : await transitionOrderRequest({ code: order.id, to: status, module, actor });
+
         setState((s) => ({
           ...s,
-          orders: s.orders.map((o) => (o.id === id ? updated : o)),
-          events: [
-            makeEvent({
-              orderId: id,
-              label: labels[status],
-              module,
-              actor,
-              from: order.status,
-              to: status,
-              type: "status_changed",
-            }),
-            ...s.events,
-          ],
+          orders: s.orders.map((o) => (o.id === result.order.id ? result.order : o)),
+          events: [result.event, ...s.events],
         }));
         setHighlight(status === "delivered" || module === "driver" ? "driver" : "pos");
-        toast.success(`${id} · ${labels[status]}`);
+        toast.success(`${order.id} · ${labels[result.order.status]}`);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "No se pudo actualizar el pedido.");
+        toast.error(apiErrorMessage(error));
+        if (error instanceof ApiClientError && error.status === 409) {
+          await refreshAll();
+        }
+      } finally {
+        setPendingFor(order.id, false);
       }
     },
-    [state.orders, state.drivers],
+    [state.orders, state.drivers, mode, refreshAll, setPendingFor],
   );
 
-  const createOrder = (customer: string, phone: string, address: string) => {
+  const createOrder = async (
+    customer: string,
+    phone: string,
+    address: string,
+  ): Promise<string | undefined> => {
     const name = customer.trim();
     const customerPhone = phone.trim();
     const customerAddress = address.trim();
     if (!state.cart.length) {
       toast.error("Agrega productos al carrito.");
-      return;
+      return undefined;
     }
     if (!name || !customerPhone || !customerAddress) {
       toast.error("Completa los datos de entrega.");
-      return;
+      return undefined;
     }
+
+    if (mode === "api") {
+      if (creatingRef.current) return undefined;
+      creatingRef.current = true;
+      setCreatingOrder(true);
+      try {
+        const result = await createOrderRequest(
+          toCreateOrderPayload({
+            restaurantId: state.restaurant.id,
+            customer: name,
+            phone: customerPhone,
+            address: customerAddress,
+            items: state.cart,
+          }),
+        );
+        setState((s) => ({
+          ...s,
+          orders: [result.order, ...s.orders],
+          cart: [],
+          events: [result.event, ...s.events],
+        }));
+        setHighlight("customer");
+        toast.success(`¡Pedido ${result.order.id} creado!`);
+        return result.order.id;
+      } catch (error) {
+        toast.error(apiErrorMessage(error));
+        if (error instanceof ApiClientError && error.status === 409) {
+          await refreshAll();
+        }
+        return undefined;
+      } finally {
+        creatingRef.current = false;
+        setCreatingOrder(false);
+      }
+    }
+
     const now = new Date().toISOString();
     const id = `DOS-${state.nextId}`;
     const items = state.cart.map((item) => ({ ...item }));
@@ -203,34 +419,59 @@ function useDeliveryState() {
   };
 
   const close = useCallback(
-    (id: string) => {
+    async (id: string) => {
       const order = state.orders.find((o) => o.id === id);
       if (!order || order.status !== "delivered" || order.posStatus !== "draft") {
         toast.error("Solo puedes cerrar pedidos entregados pendientes de cobro.");
         return;
       }
-      const now = new Date().toISOString();
-      setState((s) => ({
-        ...s,
-        orders: s.orders.map((o) =>
-          o.id === id ? { ...o, posStatus: "paid", updatedAt: now } : o,
-        ),
-        events: [
-          makeEvent({
-            orderId: id,
-            label: "Cerrado y pagado",
-            module: "pos",
-            actor: "POS",
-            from: null,
-            to: null,
-            type: "payment_closed",
-          }),
-          ...s.events,
-        ],
-      }));
-      toast.success(`${id} · Cerrado y pagado`);
+
+      if (mode !== "api") {
+        const now = new Date().toISOString();
+        setState((s) => ({
+          ...s,
+          orders: s.orders.map((o) =>
+            o.id === id ? { ...o, posStatus: "paid", updatedAt: now } : o,
+          ),
+          events: [
+            makeEvent({
+              orderId: id,
+              label: "Cerrado y pagado",
+              module: "pos",
+              actor: "POS",
+              from: null,
+              to: null,
+              type: "payment_closed",
+            }),
+            ...s.events,
+          ],
+        }));
+        toast.success(`${id} · Cerrado y pagado`);
+        return;
+      }
+
+      if (pendingRef.current.has(order.id)) return;
+      setPendingFor(order.id, true);
+
+      try {
+        const result = await payOrder({ code: order.id, module: "pos", actor: "POS" });
+        setState((s) => ({
+          ...s,
+          orders: s.orders.map((o) => (o.id === result.order.id ? result.order : o)),
+          events: [result.event, ...s.events],
+        }));
+        setHighlight("pos");
+        toast.success(`${order.id} · Cerrado y pagado`);
+      } catch (error) {
+        toast.error(apiErrorMessage(error));
+        if (error instanceof ApiClientError && error.status === 409) {
+          await refreshAll();
+        }
+      } finally {
+        setPendingFor(order.id, false);
+      }
     },
-    [state.orders],
+    [state.orders, mode, refreshAll, setPendingFor],
   );
 
   useEffect(() => {
@@ -334,6 +575,13 @@ function useDeliveryState() {
     setAutoplay,
     highlight,
     loaded,
+    mode,
+    connection,
+    refreshing,
+    creatingOrder,
+    pending,
+    refreshAll,
+    retry: loadAll,
   };
 }
 

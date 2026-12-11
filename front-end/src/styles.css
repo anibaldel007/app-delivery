@@ -722,6 +722,16 @@
   color: var(--muted-foreground);
   margin-right: 8px;
 }
+.demo-pill.connection-connecting i {
+  background: var(--amber);
+}
+.demo-pill.connection-offline {
+  color: var(--destructive);
+  border-color: var(--destructive);
+}
+.demo-pill.connection-offline i {
+  background: var(--destructive);
+}
 .app-main {
   padding: 29px 28px 26px;
   flex: 1;

@@ -3,9 +3,13 @@ const express = require('express');
 const globalErrorHandler = require("./middlewares/globalErrorHandler");
 const notFound = require('./middlewares/notFound');
 const healthRouter = require('./routes/health');
+const ordersRouter = require('./routes/orders');
+const catalogRouter = require('./routes/catalog');
+const eventsRouter = require('./routes/events');
 const connectDB = require('./config/database');
 const config = require('./config/config');
 const cors = require("cors");
+const requestTrace = require('./middlewares/requestTrace');
 const dns = require("dns");
 const app = express();
 const PORT = config.port;
@@ -20,6 +24,7 @@ app.use(cors({
     credentials: true,
     origin: config.clientOrigin.split(",").map((origin) => origin.trim())
 }))
+app.use(requestTrace);
 app.use(express.json());
 
 // Root endpoint
@@ -29,6 +34,11 @@ app.get('/', (req, res) => {
 
 // Health check
 app.use('/api/health', healthRouter);
+
+// API REST
+app.use('/api/orders', ordersRouter);
+app.use('/api/events', eventsRouter);
+app.use('/api', catalogRouter);
 
 // Rutas inexistentes → globalErrorHandler
 app.use(notFound);
