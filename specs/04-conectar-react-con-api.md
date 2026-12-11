@@ -1,6 +1,6 @@
 # SPEC 04 — Conectar React con la API Express/MongoDB
 
-> **Estado:** Approved
+> **Estado:** Implemented
 > **Depende de:** SPEC 01 (dominio MERN), SPEC 02 (backend Express, modelos y seed), SPEC 03 (API REST y reglas de negocio)
 > **Fecha:** 2026-12-10
 > **Objetivo:** Sustituir el seed y `localStorage` como fuente de verdad del store global por la API de SPEC 03 en el modo normal, conservando la interfaz y el modo demo como alternativa explícita.
@@ -164,21 +164,21 @@ Cada paso deja la aplicación ejecutable y es commiteable por separado.
 
 ## Criterios de aceptación
 
-- [ ] Con `VITE_DATA_SOURCE=api`, backend sembrado y `npm run dev` en ambos proyectos, el frontend muestra el mismo restaurante, 12 productos, 1 driver y 4 pedidos que `GET /api/...` devuelve.
-- [ ] En modo API, `localStorage` no contiene `deliveryos-demo-v2` ni ninguna otra clave escrita por el store (DevTools → Application).
-- [ ] Crear un pedido en `/customer` ejecuta `POST /api/orders`; el código real `DOS-####` aparece en Customer, POS, Hub, Driver y ERP sin recargar, el carrito queda vacío y `GET /api/orders` incluye el pedido.
-- [ ] Confirmar, preparar, marcar listo, asignar rider, marcar salida, marcar entregado y cerrar/cobrar persisten en MongoDB y se reflejan en los seis módulos sin recargar la SPA.
-- [ ] Cada acción válida agrega exactamente un evento visible en `/erp`; no hay eventos duplicados por doble clic.
-- [ ] "Marcar salida" desde Driver sobre un pedido `ready` asignado no duplica el despacho; repetir la acción sobre un pedido ya en ruta responde 409 y muestra toast.
-- [ ] Un 400/403/404/409 muestra el `message` del backend en un toast y no muta el store; un 409 además resincroniza pedidos y eventos.
-- [ ] Un fallo de red (backend detenido) muestra toast, deja `connection: "offline"` y no vacía pedidos ni carrito.
-- [ ] Al recuperar foco la ventana, pedidos y eventos se actualizan sin polling ni recarga.
-- [ ] Si el backend no responde al arrancar, el shell muestra "Sin conexión" con Reintentar, no aparece el seed demo y la UI no lanza errores.
-- [ ] En modo API no aparecen Reset ni Autoplay; con `VITE_DATA_SOURCE=mock` el seed, `localStorage`, Reset, Autoplay y los 35 tests previos siguen funcionando.
-- [ ] El SSR en modo API renderiza el placeholder y colecciones vacías; no hay warnings de hidratación ni aparece `DOS-1041` en el HTML inicial.
-- [ ] Las rutas `/`, `/hub`, `/customer`, `/pos`, `/driver` y `/erp` renderizan sin errores de consola con datos de la API.
-- [ ] `cd front-end && npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan; `cd back-end && npm test` sigue pasando sin cambios.
-- [ ] El diff de la fase solo toca `front-end/`, `specs/` e `IMPLEMENTATION_PLAN.md`; ningún archivo de `back-end/` cambia.
+- [x] Con `VITE_DATA_SOURCE=api`, backend sembrado y `npm run dev` en ambos proyectos, el frontend muestra el mismo restaurante, 12 productos, 1 driver y 4 pedidos que `GET /api/...` devuelve.
+- [x] En modo API, `localStorage` no contiene `deliveryos-demo-v2` ni ninguna otra clave escrita por el store (DevTools → Application).
+- [x] Crear un pedido en `/customer` ejecuta `POST /api/orders`; el código real `DOS-####` aparece en Customer, POS, Hub, Driver y ERP sin recargar, el carrito queda vacío y `GET /api/orders` incluye el pedido.
+- [x] Confirmar, preparar, marcar listo, asignar rider, marcar salida, marcar entregado y cerrar/cobrar persisten en MongoDB y se reflejan en los seis módulos sin recargar la SPA.
+- [x] Cada acción válida agrega exactamente un evento visible en `/erp`; no hay eventos duplicados por doble clic.
+- [x] "Marcar salida" desde Driver sobre un pedido `ready` asignado no duplica el despacho; repetir la acción sobre un pedido ya en ruta responde 409 y muestra toast.
+- [x] Un 400/403/404/409 muestra el `message` del backend en un toast y no muta el store; un 409 además resincroniza pedidos y eventos.
+- [x] Un fallo de red (backend detenido) muestra toast, deja `connection: "offline"` y no vacía pedidos ni carrito.
+- [x] Al recuperar foco la ventana, pedidos y eventos se actualizan sin polling ni recarga.
+- [x] Si el backend no responde al arrancar, el shell muestra "Sin conexión" con Reintentar, no aparece el seed demo y la UI no lanza errores.
+- [x] En modo API no aparecen Reset ni Autoplay; con `VITE_DATA_SOURCE=mock` el seed, `localStorage`, Reset, Autoplay y los 35 tests previos siguen funcionando.
+- [x] El SSR en modo API renderiza el placeholder y colecciones vacías; no hay warnings de hidratación ni aparece `DOS-1041` en el HTML inicial.
+- [x] Las rutas `/`, `/hub`, `/customer`, `/pos`, `/driver` y `/erp` renderizan sin errores de consola con datos de la API.
+- [x] `cd front-end && npm test`, `npm run lint`, `npx tsc --noEmit` y `npm run build` pasan; `cd back-end && npm test` sigue pasando sin cambios.
+- [x] El diff de la fase solo toca `front-end/`, `specs/` e `IMPLEMENTATION_PLAN.md`; ningún archivo de `back-end/` cambia.
 
 ## Decisiones tomadas y descartadas
 
