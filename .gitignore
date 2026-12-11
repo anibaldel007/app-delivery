@@ -1,0 +1,8 @@
+# Dependencias
+node_modules
+
+# Entornos locales: nunca versionar valores reales.
+# Las plantillas .env.example sí se versionan (sin secretos).
+.env
+.env.*
+!.env.example
