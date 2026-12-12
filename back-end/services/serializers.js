@@ -77,7 +77,25 @@ function serializeDriver(driver) {
     id: doc._id,
     restaurantId: doc.restaurantId,
     name: doc.name,
+    phone: doc.phone === undefined ? null : doc.phone,
     active: doc.active,
+  };
+}
+
+/**
+ * Contrato público de un usuario. Nunca incluye `passwordHash`, aunque el
+ * documento consultado lo traiga (`select: false` no protege un `+passwordHash`).
+ */
+function serializeUser(user) {
+  const doc = toPlain(user);
+  return {
+    id: doc._id,
+    email: doc.email,
+    role: doc.role,
+    active: doc.active,
+    driverId: doc.driverId === undefined ? null : doc.driverId,
+    createdAt: toIso(doc.createdAt),
+    updatedAt: toIso(doc.updatedAt),
   };
 }
 
@@ -100,5 +118,6 @@ module.exports = {
   serializeEvent,
   serializeProduct,
   serializeDriver,
+  serializeUser,
   serializeRestaurant,
 };

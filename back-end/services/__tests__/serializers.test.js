@@ -8,6 +8,7 @@ const {
   serializeEvent,
   serializeProduct,
   serializeDriver,
+  serializeUser,
   serializeRestaurant,
 } = require('../serializers');
 
@@ -183,6 +184,7 @@ test('serializeDriver expone _id como id', () => {
     _id: 'driver_01',
     restaurantId: 'rest_01',
     name: 'Luis',
+    phone: '+52 55 5555 0101',
     active: true,
   });
 
@@ -190,9 +192,71 @@ test('serializeDriver expone _id como id', () => {
     id: 'driver_01',
     restaurantId: 'rest_01',
     name: 'Luis',
+    phone: '+52 55 5555 0101',
     active: true,
   });
   assert.equal(driver._id, undefined);
+  assert.equal(driver.phone, '+52 55 5555 0101');
+});
+
+test('serializeDriver normaliza un teléfono ausente a null', () => {
+  const driver = serializeDriver({
+    _id: 'driver_02',
+    restaurantId: 'rest_01',
+    name: 'Ana',
+    active: false,
+  });
+
+  assert.equal(driver.phone, null);
+});
+
+test('serializeUser expone el contrato y nunca passwordHash', () => {
+  const user = serializeUser({
+    _id: 'user_admin',
+    email: 'admin@deliveryos.test',
+    passwordHash: 'scrypt$16384$8$1$c2FsdA==$a2V5',
+    role: 'admin',
+    active: true,
+    driverId: null,
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+    __v: 0,
+  });
+
+  assert.deepEqual(user, {
+    id: 'user_admin',
+    email: 'admin@deliveryos.test',
+    role: 'admin',
+    active: true,
+    driverId: null,
+    createdAt: '2026-12-08T17:54:00.000Z',
+    updatedAt: '2026-12-08T17:54:00.000Z',
+  });
+  assert.equal(user.passwordHash, undefined);
+  assert.equal(user._id, undefined);
+});
+
+test('serializeUser incluye driverId de un driver y normaliza ausentes', () => {
+  const driver = serializeUser({
+    _id: 'user_driver_01',
+    email: 'luis@deliveryos.test',
+    role: 'driver',
+    active: true,
+    driverId: 'driver_01',
+    createdAt: CREATED_AT,
+    updatedAt: CREATED_AT,
+  });
+  assert.equal(driver.driverId, 'driver_01');
+
+  const admin = serializeUser({
+    _id: 'user_admin',
+    email: 'admin@deliveryos.test',
+    role: 'admin',
+    active: true,
+  });
+  assert.equal(admin.driverId, null);
+  assert.equal(admin.createdAt, null);
+  assert.equal(admin.updatedAt, null);
 });
 
 test('serializeRestaurant expone _id como id', () => {

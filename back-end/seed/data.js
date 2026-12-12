@@ -156,6 +156,7 @@ const driver = {
   _id: 'driver_01',
   restaurantId: RESTAURANT_ID,
   name: 'Luis',
+  phone: '+52 55 5555 0101',
   active: true,
 };
 

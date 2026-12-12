@@ -7,6 +7,7 @@ const totals = require('./totals');
 const events = require('./events');
 const transitions = require('./transitions');
 const orders = require('./orders');
+const permissions = require('./permissions');
 
 module.exports = {
   ...constants,
@@ -16,4 +17,5 @@ module.exports = {
   ...events,
   ...transitions,
   ...orders,
+  ...permissions,
 };

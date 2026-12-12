@@ -9,6 +9,7 @@ const {
   Driver,
   Order,
   OrderEvent,
+  User,
 } = require('..');
 
 function errorsFor(Model, data) {
@@ -150,6 +151,16 @@ test('Driver valida y aplica active por defecto', () => {
   });
   assert.deepEqual(errorsFor(Driver, driver.toObject()), {});
   assert.equal(driver.active, true);
+  assert.equal(driver.phone, null);
+});
+
+test('Driver acepta teléfono opcional con trim', () => {
+  const driver = new Driver({
+    ...validDriver(),
+    phone: '  +52 55 5555 0101  ',
+  });
+  assert.deepEqual(errorsFor(Driver, driver.toObject()), {});
+  assert.equal(driver.phone, '+52 55 5555 0101');
 });
 
 test('Driver declara el índice restaurantId + active', () => {
@@ -225,8 +236,8 @@ test('OrderEvent declara los índices esperados', () => {
   assert.equal(traceIndex[1]?.unique, true);
 });
 
-test('Los cinco esquemas usan versionKey: false', () => {
-  for (const Model of [Restaurant, Product, Driver, Order, OrderEvent]) {
+test('Los seis esquemas usan versionKey: false', () => {
+  for (const Model of [Restaurant, Product, Driver, Order, OrderEvent, User]) {
     assert.equal(Model.schema.options.versionKey, false);
   }
 });
