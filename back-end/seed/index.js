@@ -4,7 +4,7 @@ const dns = require('node:dns');
 const mongoose = require('mongoose');
 
 const connectDB = require('../config/database');
-const { Restaurant, Product, Driver, Order, OrderEvent } = require('../models');
+const { Restaurant, Product, Driver, Order, OrderEvent, User } = require('../models');
 const {
   restaurant,
   products,
@@ -12,6 +12,7 @@ const {
   orders,
   orderEvents,
 } = require('./data');
+const { buildAdminUpsert, resolveAdminInput } = require('./admin');
 
 // Mismo ajuste que `app.js`: en desarrollo se usan DNS públicos para resolver
 // registros SRV de Atlas en redes cuyo resolver local los rechaza.
@@ -45,7 +46,28 @@ async function upsertMany(Model, documents, filterFor) {
   };
 }
 
-async function seedDatabase() {
+async function seedAdmin(input) {
+  if (input.action === 'skip') {
+    console.log(input.message);
+    return { matched: 0, upserted: 0 };
+  }
+
+  // El índice único de email debe existir antes del primer upsert.
+  await User.init();
+  const { filter, update, options } = buildAdminUpsert(input);
+  const result = await User.updateOne(filter, update, options);
+
+  return {
+    matched: result.matchedCount ?? 0,
+    upserted: result.upsertedCount ?? 0,
+  };
+}
+
+async function seedDatabase(env = process.env) {
+  // Validar el admin antes de escribir: una variable mal configurada debe
+  // abortar el seed sin dejar datos demo a medias.
+  const adminInput = resolveAdminInput(env);
+
   const restaurants = await upsertMany(Restaurant, [restaurant], (document) => ({
     _id: document._id,
   }));
@@ -61,6 +83,7 @@ async function seedDatabase() {
   const events = await upsertMany(OrderEvent, orderEvents, (document) => ({
     _id: document._id,
   }));
+  const users = await seedAdmin(adminInput);
 
   return {
     restaurants,
@@ -68,6 +91,7 @@ async function seedDatabase() {
     drivers,
     orders: orderSummary,
     events,
+    users,
   };
 }
 

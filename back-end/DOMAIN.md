@@ -58,7 +58,36 @@ Módulo puro en `back-end/domain/` que define las reglas de negocio de la API. N
 | `id` | string | Clave de negocio. |
 | `restaurantId` | string | FK lógica a Restaurant. |
 | `name` | string | Nombre visible. |
+| `phone` | string \| null | Opcional, solo perfil del portal de reparto. |
 | `active` | boolean | Solo los activos pueden despachar o entregar. |
+
+### User
+
+Identidad de acceso. No duplica nombre, email ni credenciales en `Driver`.
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `id` | string | Clave de negocio (`user_admin`, `user_driver_01`). `_id` en Mongo. |
+| `email` | string | Único, minúsculas y `trim`; valida `EMAIL_PATTERN`. |
+| `passwordHash` | string | Obligatorio, `select: false`. Nunca sale por la API. |
+| `role` | `admin` \| `driver` | Enum `USER_ROLES`. |
+| `active` | boolean | Por defecto `true`. |
+| `driverId` | string \| null | FK lógica a `Driver`; `null` para admin. |
+| `createdAt` | ISO string | `timestamps: true`. |
+| `updatedAt` | ISO string | `timestamps: true`. |
+
+Integridad `role`/`driverId` (hook `pre('validate')`):
+
+| `role` | `driverId` | Resultado |
+|---|---|---|
+| `admin` | `null` | válido |
+| `admin` | string | error `admin-no-driver` |
+| `driver` | string no vacío | válido |
+| `driver` | `null` | error `driver-requiere-driver` |
+
+Índices: `{ email: 1 }` único y `{ driverId: 1 }` único **parcial**
+(`partialFilterExpression: { driverId: { $type: 'string' } }`). El índice parcial
+permite varios admins con `driverId: null` y garantiza máximo una cuenta por driver.
 
 ### OrderItem (snapshot)
 
@@ -112,7 +141,61 @@ El pedido no vuelve a leer el catálogo para calcular importes ya creados.
 - Restaurant 1—N Order (`Order.restaurantId`).
 - Order N—1 Driver, opcional (`Order.driverId`).
 - Order 1—N OrderEvent (`OrderEvent.orderId`).
+- User N—1 Driver, opcional (`User.driverId`): **máximo una cuenta por driver**.
 - OrderItem referencia Product por `productId`, pero copia `name` y `unitPriceCents`.
+
+## Roles y permisos
+
+`ROLES = { ADMIN: 'admin', DRIVER: 'driver' }` y `USER_ROLES = ['admin', 'driver']`.
+
+`domain/permissions.js` expone `RESOURCE`, `ACTION`, `PERMISSIONS`, `rolesFor(resource, action)` y
+`can(role, resource, action)`. La matriz es declarativa: **no** implementa scoping por fila ni
+middleware de sesión.
+
+| Recurso | Acción | `admin` | `driver` |
+|---|---|:--:|:--:|
+| `orders` | `read` | ✅ | ✅ (solo los propios) |
+| `orders` | `create` | ✅ | — |
+| `orders` | `transition` | ✅ | — |
+| `orders` | `dispatch` | ✅ | — |
+| `orders` | `deliver` | — | ✅ |
+| `orders` | `pay` | ✅ | — |
+| `products` | `read` / `create` / `update` / `delete` | ✅ / ✅ / ✅ / ✅ | — |
+| `drivers` | `read` / `create` / `update` | ✅ / ✅ / ✅ | — |
+| `users` | `read` / `create` / `update` | ✅ / ✅ / ✅ | — |
+| `events` | `read` | ✅ | — |
+| `restaurant` | `read` | ✅ | ✅ |
+| `restaurant` | `update` | ✅ | — |
+
+Invariante de scoping (Fase 7): que `driver` pueda `orders:read` no significa leer todos los
+pedidos; la consulta debe filtrar `driverId === session.driverId`. El rol y el actor de los eventos
+deberán derivarse de la sesión, no del body.
+
+### Hash de contraseñas
+
+`services/passwords.js` usa `node:crypto` (`scrypt`), sin dependencias nuevas:
+
+```text
+scrypt$16384$8$1$<saltBase64>$<keyBase64>
+```
+
+`hashPassword(plain, { salt? })` genera una sal aleatoria de 16 bytes y una clave de 64. Los
+parámetros van dentro del hash, así que subir el coste no invalida hashes viejos.
+`verifyPassword(plain, stored)` recalcula con los parámetros guardados, compara con
+`timingSafeEqual` y devuelve `false` (sin lanzar) ante formato inválido o longitudes distintas.
+`passwordHash` es `select: false`: la Fase 7 deberá pedirlo con `.select('+passwordHash')`.
+
+### Seed del primer admin
+
+`seed/admin.js` es puro y `seed/index.js` lo integra:
+
+- Sin `ADMIN_EMAIL` ni `ADMIN_PASSWORD`: se omite el admin con log
+  `Admin no creado: define ADMIN_EMAIL y ADMIN_PASSWORD`; el resto del seed sigue igual.
+- Con una sola variable, email inválido o contraseña de menos de 8 caracteres: error claro y
+  **antes** de escribir en Mongo.
+- Con ambas válidas: `User.init()` y `updateOne({ _id: 'user_admin' }, { $setOnInsert }, { upsert: true, timestamps: false })`.
+  Re-ejecutar no reescribe email, rol, contraseña ni `updatedAt`; las fechas se insertan una sola
+  vez con el reloj demo.
 
 ## Máquina de estados
 
@@ -239,6 +322,8 @@ DomainError, ERROR_CODES
 STATUS, STATUSES, POS_STATUS, POS_STATUSES
 EVENT_TYPE, EVENT_TYPES, MODULE, MODULES
 CATEGORIES, TRANSITIONS, STATUS_LABELS, POS_LABELS
+ROLES, USER_ROLES, EMAIL_PATTERN, PASSWORD_MIN_LENGTH
+RESOURCE, ACTION, PERMISSIONS, rolesFor(resource, action), can(role, resource, action)
 ```
 
 `ctx` de `applyTransition`: `{ actor, module, driverId?, drivers?, now?, traceId?, eventId? }`.
@@ -252,10 +337,12 @@ cd back-end
 npm test
 ```
 
-- Runner: `node --test` sobre los archivos `domain/__tests__/*.test.js` (lista explícita en `package.json`).
-- 91 pruebas unitarias; no requieren MongoDB, red ni variables de entorno.
-- Cubren 7 transiciones válidas, 42 inválidas, reglas de driver, POS, snapshots, totales, eventos, formatos y flujos completos.
-- Los casos viven en `domain/__tests__/` y comparten datos en `fixtures.js`.
+- Runner: `node --test` sobre los archivos listados explícitamente en `package.json`
+  (`domain/`, `models/`, `seed/`, `services/` y `controllers/`).
+- La suite completa no requiere MongoDB, red ni variables de entorno.
+- Cubren 7 transiciones válidas, 42 inválidas, reglas de driver, POS, snapshots, totales, eventos,
+  formatos, flujos completos, matriz de permisos, hashing, modelo `User` y seed del admin.
+- Los casos de dominio viven en `domain/__tests__/` y comparten datos en `fixtures.js`.
 
 ## Relación con el frontend (hasta Fase 5)
 
@@ -273,4 +360,4 @@ La Fase 5 mapea estos campos en la capa `services` y retira la resolución de no
 
 ## Fuera de alcance
 
-Este módulo no define modelos ni índices de Mongoose, seed, rutas, controladores, autenticación, impuestos, envío, reembolsos, WebSockets ni cambios de UI. Cada tema va en su fase o spec.
+Este módulo no define modelos ni índices de Mongoose, seed, rutas, controladores, login/sesiones, scoping por fila, impuestos, envío, reembolsos, WebSockets ni cambios de UI. La matriz de permisos es declarativa: sin middleware de sesión no protege la API. Cada tema va en su fase o spec.

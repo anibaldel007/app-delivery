@@ -250,14 +250,14 @@ Tareas:
 
 Tareas:
 
-- [ ] Crear `back-end/models/User.js` con `_id` string, `email` (único, minúsculas, `trim`), `passwordHash`, `role` (`admin` | `driver`), `active`, `driverId` (ref `Driver`, `null` para admin), `createdAt` y `updatedAt`. Índice único en `email` e índice en `driverId`.
-- [ ] Vincular usuario y perfil de repartidor en un solo lugar (`User.driverId`, recomendado). No duplicar email, nombre ni credenciales en `Driver`.
-- [ ] Ampliar `Driver` solo con lo necesario para el portal (`phone` si hace falta); conservar `_id`, `restaurantId`, `name` y `active`.
-- [ ] Añadir `ROLES`/`USER_ROLES` a `back-end/domain/constants.js` y una matriz de permisos (recurso + acción + roles) en `back-end/domain/`, exportada por `domain/index.js`.
-- [ ] Mantener los nombres actuales de campos y estados (`status`, `posStatus`); no introducir alias como `operationalStatus`.
-- [ ] Definir la creación segura del primer admin con `ADMIN_EMAIL` / `ADMIN_PASSWORD` y seed idempotente; documentar las variables en `.env.example` sin valores.
-- [ ] Documentar el modelo y la relación en `back-end/DOMAIN.md`.
-- [ ] Añadir pruebas del modelo y de la matriz de permisos.
+- [x] Crear `back-end/models/User.js` con `_id` string, `email` (único, minúsculas, `trim`), `passwordHash`, `role` (`admin` | `driver`), `active`, `driverId` (ref `Driver`, `null` para admin), `createdAt` y `updatedAt`. Índice único en `email` e índice único parcial en `driverId`.
+- [x] Vincular usuario y perfil de repartidor en un solo lugar (`User.driverId`, recomendado). No duplicar email, nombre ni credenciales en `Driver`.
+- [x] Ampliar `Driver` solo con lo necesario para el portal (`phone` opcional); conservar `_id`, `restaurantId`, `name` y `active`.
+- [x] Añadir `ROLES`/`USER_ROLES` a `back-end/domain/constants.js` y una matriz de permisos (recurso + acción + roles) en `back-end/domain/permissions.js`, exportada por `domain/index.js`.
+- [x] Mantener los nombres actuales de campos y estados (`status`, `posStatus`); no introducir alias como `operationalStatus`.
+- [x] Definir la creación segura del primer admin con `ADMIN_EMAIL` / `ADMIN_PASSWORD` y seed idempotente; documentar las variables en `.env.example` sin valores.
+- [x] Documentar el modelo y la relación en `back-end/DOMAIN.md`.
+- [x] Añadir pruebas del modelo, la matriz de permisos, el hashing y el seed del admin.
 
 **Criterio de aceptación:** `User` distingue `admin` y `driver`, cada driver tiene como máximo una cuenta vinculada, la matriz de permisos está probada y no se duplicó ninguna entidad existente.
 
@@ -561,9 +561,9 @@ No avances automáticamente a la siguiente fase si la fase actual tiene fallos i
 - [x] Fase 4 — API REST y reglas de negocio.
 - [x] Fase 5 — Integración React con API.
 
-### Parte II — Autenticación, roles y administración (pendiente)
+### Parte II — Autenticación, roles y administración (en curso)
 
-- [ ] Fase 6 — Modelo de usuarios, roles y permisos.
+- [x] Fase 6 — Modelo de usuarios, roles y permisos.
 - [ ] Fase 7 — Autenticación y autorización en backend.
 - [ ] Fase 8 — Login y protección de rutas en React.
 - [ ] Fase 9 — Plantilla administrativa y dashboard.
@@ -571,6 +571,6 @@ No avances automáticamente a la siguiente fase si la fase actual tiene fallos i
 - [ ] Fase 11 — Gestión de repartidores y portal Driver.
 - [ ] Fase 12 — Verificación integral y preparación de demo.
 
-**Estado real:** Fases 0, 1, 2, 3, 4 y 5 completadas. El frontend (Puerto 8080, SSR con TanStack Start) consume la API de Express por defecto mediante `src/services/`, `src/lib/api-adapters.ts` y `src/lib/data-source.ts`; el modo demo/mock sigue disponible con `VITE_DATA_SOURCE=mock`. El backend (Puerto 8000, Express 5 + Mongoose) tiene los cinco modelos Mongoose, seed idempotente (1 restaurante, 12 productos, 1 driver, 4 pedidos y 4 eventos), `npm run seed`, `GET /api/health` y la API REST de negocio: catálogo de solo lectura, creación y consulta de pedidos, transiciones, despacho, cobro y auditoría, con validación de payloads, `traceId` por petición, compare-and-set y compensación pedido + evento. La Fase 5 se verificó el 2026-12-11 con 63 pruebas de Vitest, `lint`, `tsc --noEmit` y `build` en el frontend, 216 pruebas de `node --test` en el backend, y un flujo real `POST /api/orders` → confirmed → preparing → ready → dispatch → delivered → payment contra MongoDB, con siete eventos y 409 en acciones duplicadas. Queda pendiente toda la Parte II (fases 6–12).
+**Estado real:** Fases 0, 1, 2, 3, 4, 5 y 6 completadas. El frontend (Puerto 8080, SSR con TanStack Start) consume la API de Express por defecto mediante `src/services/`, `src/lib/api-adapters.ts` y `src/lib/data-source.ts`; el modo demo/mock sigue disponible con `VITE_DATA_SOURCE=mock`. El backend (Puerto 8000, Express 5 + Mongoose) tiene seis modelos Mongoose (incluye `User`), seed idempotente (1 restaurante, 12 productos, 1 driver, 4 pedidos y 4 eventos; admin opcional con `ADMIN_EMAIL`/`ADMIN_PASSWORD`), `npm run seed`, `GET /api/health` y la API REST de negocio: catálogo de solo lectura, creación y consulta de pedidos, transiciones, despacho, cobro y auditoría, con validación de payloads, `traceId` por petición, compare-and-set y compensación pedido + evento. La Fase 5 se verificó el 2026-12-11 con 63 pruebas de Vitest, `lint`, `tsc --noEmit` y `build` en el frontend, 216 pruebas de `node --test` en el backend, y un flujo real `POST /api/orders` → confirmed → preparing → ready → dispatch → delivered → payment contra MongoDB, con siete eventos y 409 en acciones duplicadas. La Fase 6 se verificó el 2026-12-12 con 256 pruebas de `node --test`, seed sin variables (omite el admin) y con variables (primer upsert crea `user_admin`, el segundo deja `matched=1, upserted=0`), hash `scrypt` verificable sin texto plano, fallos tempranos sin escrituras y `GET /api/health` + `/api/orders` sin cambios. Sigue pendiente la autenticación real: no hay login ni middleware; la matriz `can()` es declarativa (fases 7–12).
 
 **Nota de fusión:** este documento absorbe el plan anterior `IMPLEMENTATION_PLAN_NEW.md` (que numeraba las fases nuevas 1–7). Esa numeración ya no se usa: las fases nuevas son 6–12 y la verificación final es la Fase 12, que reemplaza a la antigua “Fase 6 — Verificación integral”. Las tareas marcadas como completadas en la Parte II solo deben marcarse cuando estén implementadas y verificadas en el repositorio.

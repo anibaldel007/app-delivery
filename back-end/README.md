@@ -58,6 +58,8 @@ PORT=8000
 MONGODB_URI=mongodb://localhost:27017/anibaldel
 NODE_ENV=development
 CLIENT_ORIGIN=http://localhost:8080
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
 ```
 
 | Variable | Por defecto | Uso |
@@ -66,6 +68,8 @@ CLIENT_ORIGIN=http://localhost:8080
 | `MONGODB_URI` | `mongodb://localhost:27017/anibaldel` | Cadena de conexión de Mongoose |
 | `NODE_ENV` | `development` | Entorno; en `development` se incluye el stack en los errores y se usan DNS públicos |
 | `CLIENT_ORIGIN` | `http://localhost:8080` | Orígenes permitidos por CORS, separados por comas. El frontend corre en el puerto 8080 |
+| `ADMIN_EMAIL` | vacío | Email del primer admin; solo lo usa `npm run seed` |
+| `ADMIN_PASSWORD` | vacío | Contraseña del primer admin (mínimo 8 caracteres); solo la usa `npm run seed` |
 
 `.env.example` contiene solo placeholders; no incluyas credenciales reales en archivos versionados.
 
@@ -105,12 +109,14 @@ back-end/
 │   ├── Driver.js
 │   ├── Order.js               # Incluye el subschema OrderItem
 │   ├── OrderEvent.js
-│   ├── index.js               # Exporta los cinco modelos
+│   ├── User.js                # Identidad: email único, hash, rol y driverId
+│   ├── index.js               # Exporta los seis modelos
 │   └── __tests__/models.test.js
 ├── seed/
 │   ├── data.js                # Datos demo deterministas (reloj fijo, centavos)
+│   ├── admin.js               # resolveAdminInput() y buildAdminUpsert() puros
 │   ├── index.js               # seedDatabase() y CLI `npm run seed`
-│   └── __tests__/seed-data.test.js
+│   └── __tests__/seed-data.test.js, admin-user.test.js
 ├── domain/                    # Reglas de negocio puras y sus pruebas
 │   ├── constants.js           # Estados, transiciones, etiquetas y categorías
 │   ├── errors.js              # DomainError y catálogo de códigos
@@ -119,6 +125,7 @@ back-end/
 │   ├── events.js              # Construcción de eventos append-only
 │   ├── transitions.js         # Máquina de estados y reglas de driver
 │   ├── orders.js              # Creación de pedidos y cierre de pago
+│   ├── permissions.js         # Matriz declarativa rol × recurso × acción
 │   ├── index.js               # API pública del dominio
 │   └── __tests__/             # Pruebas con node:test
 ├── controllers/               # Controladores delgados: params/body/query → servicio → respuesta
@@ -132,6 +139,7 @@ back-end/
 │   ├── events-service.js      # Lectura de auditoría
 │   ├── order-code.js          # nextOrderCode(codes) puro
 │   ├── orders-service.js      # Creación, transición, despacho, cobro y listado
+│   ├── passwords.js           # hashPassword/verifyPassword con scrypt
 │   ├── repositories.js        # Implementación Mongoose con .lean()
 │   ├── serializers.js         # Date → ISO, _id → id y forma pública
 │   ├── validation.js          # Parseo y validación de bodies y query strings
@@ -153,6 +161,7 @@ Los modelos usan colecciones explícitas, `versionKey: false` y enums importados
 | `restaurants` | `Restaurant` | id de negocio (`rest_01`) | `_id` |
 | `products` | `Product` | id de negocio (`p1`…) | `{ restaurantId: 1, category: 1 }` |
 | `drivers` | `Driver` | id de negocio (`driver_01`) | `{ restaurantId: 1, active: 1 }` |
+| `users` | `User` | id de negocio (`user_admin`) | `{ email: 1 }` único, `{ driverId: 1 }` único parcial |
 | `orders` | `Order` | ObjectId interno; `code` único (`DOS-####`) | `{ code: 1 }` único, `{ status: 1, updatedAt: -1 }`, `{ driverId: 1, status: 1 }`, `{ posStatus: 1 }` |
 | `order_events` | `OrderEvent` | id del evento (UUID) | `{ orderId: 1, timestamp: 1 }`, `{ traceId: 1 }` único |
 
@@ -162,11 +171,13 @@ Detalles de validación:
 - Cantidades enteras `>= 1`.
 - `Order.items` exige al menos un ítem y guarda el snapshot de nombre y precio.
 - `OrderEvent.orderId` referencia lógicamente a `Order.code` (string), sin `foreign key` de Mongo.
+- `User.email` es único y se normaliza a minúsculas con `trim`; `passwordHash` es `select: false`.
+- `User.driverId` usa índice único parcial: varios admins con `null` conviven y un driver tiene como máximo una cuenta.
 - Fechas `Date` en MongoDB; la conversión ISO ↔ `Date` vive en el seed y en `services/serializers.js`.
 
 ## Seed de datos demo
 
-`npm run seed` siembra **1 restaurante, 12 productos, 1 driver, 4 pedidos y 4 eventos**, con el mismo contenido que el mock del frontend (La Milpa, Roma Norte, CDMX) y precios en centavos.
+`npm run seed` siembra **1 restaurante, 12 productos, 1 driver, 4 pedidos y 4 eventos** —y, si defines `ADMIN_EMAIL`/`ADMIN_PASSWORD`, **1 usuario admin**— con el mismo contenido que el mock del frontend (La Milpa, Roma Norte, CDMX) y precios en centavos.
 
 ```text
 Resumen del seed:
@@ -175,6 +186,7 @@ Resumen del seed:
   drivers: matched=1, upserted=0
   orders: matched=4, upserted=0
   events: matched=4, upserted=0
+  users: matched=0, upserted=0
 ```
 
 Características:
@@ -184,8 +196,33 @@ Características:
 - **Determinista:** reloj fijo (`2026-12-08T18:00:00.000Z`), ids y `traceId` fijos; no usa `Date.now()` ni `randomUUID()`.
 - **Manual:** el arranque del servidor **no** siembra. No existe endpoint HTTP de seed ni flag `SEED_ON_START`.
 
+### Primer admin
+
+El seed puede crear un administrador desde `.env` (opcional):
+
+```dotenv
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=una-contraseña-de-8-o-más
+```
+
+- Ambas variables vacías: no crea usuarios e imprime
+  `Admin no creado: define ADMIN_EMAIL y ADMIN_PASSWORD`; el resto del seed funciona igual.
+- Solo una variable, email inválido o contraseña de menos de 8 caracteres: el seed falla con un
+  mensaje que nombra el problema y **sin escribir en Mongo**.
+- Con valores válidos: crea `user_admin` con `role: admin`, `driverId: null` y la contraseña
+  hasheada con `scrypt`. El upsert usa `_id` fijo y `$setOnInsert`: repetir el seed no cambia email,
+  rol, contraseña ni `updatedAt`. Cambiar `ADMIN_EMAIL` después del primer seed **no** renombra al
+  admin; la rotación de credenciales será un comando explícito de otra fase.
+- El seed nunca imprime la contraseña ni el hash. Requiere `await User.init()` antes del upsert para
+  que el índice único de email exista.
+
 > [!NOTE]
 > Al usar `$setOnInsert`, los cambios futuros en `seed/data.js` **no** se propagan a documentos que ya existen. Para refrescar un dato demo hay que borrar ese documento a mano o esperar un spec de reset; el seed no trunca la base.
+
+> [!NOTE]
+> Los índices se crean automáticamente en local (`autoIndex`). En un entorno con `autoIndex`
+> desactivado hay que ejecutar `Model.syncIndexes()` o `Model.createIndexes()` una vez (por ejemplo
+> `User.createIndexes()`) antes de sembrar el admin.
 
 ## Endpoints
 
@@ -460,7 +497,8 @@ Las reglas viven en `back-end/domain/` y se documentan en [`DOMAIN.md`](./DOMAIN
 - `connectDB` termina el proceso si Mongo no está disponible al arrancar; el `503` de `/api/health` solo cubre una caída posterior.
 - `validateSync()` (usado por los tests de esquema) está deprecado en Mongoose 9 y emite warnings; funciona en la versión instalada.
 - `package.json` declara `"main": "index.js"`, pero el punto de entrada real es `app.js` (los scripts así lo indican).
-- No hay autenticación, autorización ni roles: cualquier cliente puede llamar a la API y `actor`/`module` son declarativos.
+- No hay autenticación ni autorización activas: cualquier cliente puede llamar a la API y `actor`/`module` son declarativos. Ya existen `User` y la matriz `can()`, pero todavía no hay login ni middleware que las aplique.
+- `User` valida la coherencia `role`/`driverId` en `pre('validate')`: solo corre con `validate()`/`save()`. `updateOne` no ejecuta hooks, así que el seed escribe el documento completo con `$setOnInsert` y los futuros endpoints deben usar `save()` o validar antes.
 - El backend fuerza DNS públicos fuera de producción; en redes que los bloqueen hay que ajustar `NODE_ENV` o la configuración.
 
 ## Solución de problemas

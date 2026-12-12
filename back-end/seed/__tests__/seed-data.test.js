@@ -66,6 +66,7 @@ test('el driver demo tiene la forma esperada', () => {
     _id: 'driver_01',
     restaurantId: 'rest_01',
     name: 'Luis',
+    phone: '+52 55 5555 0101',
     active: true,
   });
 });

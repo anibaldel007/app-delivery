@@ -74,6 +74,17 @@ const POS_LABELS = Object.freeze({
 
 const ORDER_CODE_PATTERN = /^DOS-\d{4,}$/;
 
+const ROLES = Object.freeze({
+  ADMIN: 'admin',
+  DRIVER: 'driver',
+});
+
+const USER_ROLES = Object.freeze(Object.values(ROLES));
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const PASSWORD_MIN_LENGTH = 8;
+
 module.exports = {
   STATUS,
   STATUSES,
@@ -88,4 +99,8 @@ module.exports = {
   STATUS_LABELS,
   POS_LABELS,
   ORDER_CODE_PATTERN,
+  ROLES,
+  USER_ROLES,
+  EMAIL_PATTERN,
+  PASSWORD_MIN_LENGTH,
 };
